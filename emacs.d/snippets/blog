@@ -1,0 +1,26 @@
+# -*- mode: snippet -*-
+# name: blog post template
+# key:
+# --
+${1:title}
+:PROPERTIES:
+ :EXPORT_HUGO_DRAFT: true
+ :EXPORT_HUGO_SECTION_FRAG: ${1:$(string-replace "\s" "_" yas-text)}
+ :EXPORT_FILE_NAME: index
+ :TITLE: $1
+ :EXPORT_HUGO_CUSTOM_FRONT_MATTER: :subtitle $2
+ :EXPORT_HUGO_CUSTOM_FRONT_MATTER+: :summary $3
+:END:
+
+#+begin_src yaml :front_matter_extra t
+authors:
+  - admin
+projects: [$4]
+categories: [$5]
+featured: false
+commentable: true
+image:
+  caption: $6
+  focal_point: 'center'
+#+end_src
+$0

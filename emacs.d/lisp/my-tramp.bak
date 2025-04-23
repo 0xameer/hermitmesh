@@ -1,0 +1,207 @@
+(setq enable-remote-dir-locals 't)
+(setq tramp-chunksize 4050)
+(setq tramp-verbose 10)
+(setq vc-ignore-dir-regexp
+      (format "\\(%s\\)\\|\\(%s\\)"
+              vc-ignore-dir-regexp
+              tramp-file-name-regexp))
+(setenv "suHn" "/ssh:hostname|sudo:hostname:")
+(defun open-remote-dired ()
+  "Opens a Dired buffer at the path specified by REMOTE_HOST and REMOTE_PATH environment variables."
+  (interactive)
+  (condition-case nil
+      (let ((remote-host (getenv "REMOTE_HOST"))
+            (remote-path (getenv "REMOTE_PATH")))
+        (if (and remote-host remote-path)
+            (progn
+              (message "Attempting to open remote directory...")
+              (dired (concat "/ssh:" remote-host ":" remote-path))
+              (message "Remote directory opened."))
+          (message
+           "Error: REMOTE_HOST or REMOTE_PATH environment variables not set.")))
+    (error
+     (message
+      "Error: Unable to open remote directory. Check your connection and environment variables."))))
+
+
+(setq enable-remote-dir-locals t)
+;; vpn
+
+;; end of vpn
+(defun ssh (ssh-to)
+  (interactive "sSSH to: ")
+  (let ((multi-term-program "ssh")
+        (multi-term-buffer-name ssh-to)
+        (multi-term-program-switches ssh-to))
+    (multi-term)))
+
+(defun ssh-proxy (ssh-to port)
+  (interactive "sSSH to: \nsPort[9999]: ")
+  (if (string= "" port)
+      (setq port "9999"))
+  (make-comint-in-buffer "ssh-proxy" nil "ssh" nil "-CND" port ssh-to))
+
+(defun ssh-copy-id (ssh-to)
+  (interactive "sSSH to: ")
+  (make-comint-in-buffer "ssh-copy-id" nil "ssh-copy-id" nil ssh-to))
+
+;; Bind the function to M-R globally
+(global-set-key (kbd "M-R") 'open-remote-dired)
+(defun my-setup-tramp-path ()
+  (let ((local-path (cdr (assoc 'my-project-specific-path dir-local-variables-alist))))
+    (when local-path
+      (add-to-list 'tramp-remote-path
+                   (concat "/sshx:your_username@remote_host:" local-path)))))
+(add-hook 'hack-dir-local-variables-hook #'my-setup-tramp-path)
+
+(defun my/eglot-project-function (dir)
+  "Custom project function for Eglot that avoids using Projectile for remote directories."
+  (if (file-remote-p dir)
+      (cons 'transient dir)  ; Treat remote dirs as transient projects
+    (project-try-vc dir)))   ; Use VC-based detection for local dirs
+
+(setq eglot-project-function #'my/eglot-project-function)
+(defun my-tramp-file-name-handler (operation &rest args)
+  "Disable file locks for TRAMP files."
+  (if (eq operation 'vc-registered)
+      nil
+    (let ((file-name-handler-alist
+           (remove (cons "\\`/\\(ssh\\|scp\\|ftp\\):" 'my-tramp-file-name-handler)
+                   file-name-handler-alist)))
+      (apply operation args))))
+
+(add-to-list 'file-name-handler-alist
+             '("\\`/\\(ssh\\|scp\\|ftp\\):" . my-tramp-file-name-handler))
+(defcustom my-direnv-enabled-hosts nil
+  "List of remote hosts to use Direnv on.
+
+Each host must have `direnv' executable accessible in the default
+environment."
+  :type '(repeat string)
+  :group 'my)
+
+(defun tramp-sh-handle-start-file-process@my-direnv (args)
+  "Enable Direnv for hosts in `my-direnv-enabled-hosts'."
+  (with-parsed-tramp-file-name
+      (expand-file-name default-directory) nil
+    (if (member host my-direnv-enabled-hosts)
+        (progn (pcase-let ((`(,name ,buffer ,program . ,args) args))
+                 `(,name ,buffer "direnv" "exec" ,localname ,program ,@args)) (debug))
+      args)))
+;;(with-eval-after-load 'tramp (tramp-enable-method "toolbox"))
+(with-eval-after-load "tramp-sh"
+  (advice-add
+   'tramp-sh-handle-start-file-process
+   :filter-args #'tramp-sh-handle-start-file-process@my-direnv))
+;; no vs-code
+;; (defun my/tramp-ssh-completion-filter (completions)
+;;   (cl-remove-if-not
+;;    (lambda (completion)
+;;      (not (or (string-match-p "^coder-vscode--:$" completion)         ; Exclude "coder-vscode--:"
+;;               (string-match-p "^coder-vscode\\.coder\\.infiniaml\\.net--:$" completion)  ; Exclude "coder-vscode.coder.infiniaml.net--:"
+;;               (string-match-p "^coder\\.:$" completion))))             ; Exclude "coder.:"
+;;    completions))
+
+;; (advice-add 'tramp-completion-handle-file-name-all-completions
+;;             :filter-return #'my/tramp-ssh-completion-filter)
+;; failing
+;; (use-package clipetty
+;;   :ensure t
+;;   :hook (after-init . global-clipetty-mode)
+;;   :init
+;;   (setenv "SSH_TTY"))
+;; (defun browse-url-host (url &optional _new-window)
+;;   (interactive (browse-url-interactive-arg "URL: "))
+;;   (when-let* ((ssh-client (getenv "SSH_CLIENT"))
+;;               (host-ip (car (split-string ssh-client)))
+;;               (host-name (string-trim (shell-command-to-string "whoami"))))
+;;     (call-process "ssh" nil 0 nil
+;;                   (format "%s@%s" host-name host-ip) (format "open '%s'" url))))
+
+;; (when (getenv "SSH_CLIENT")
+;;   (setq browse-url-browser-function 'browse-url-host))
+;;ssh -t -t -l <user> -o RemoteCommand='/bin/sh -i' <host> is what sshx does
+(setq tramp-connection-properties'(("/sshx:server:" "remote-shell" "/etc/profiles/per-user/xameer/bin/zsh")
+                                   ("/sshx:host:" "remote-shell" "/etc/profiles/per-user/xameer/bin/zsh")
+                                   ("/ssh:server:" "remote-shell" "/etc/profiles/per-user/xameer/bin/zsh")
+                                   ("/ssh:host:" "remote-shell" "/etc/profiles/per-user/xameer/bin/zsh")
+                                   ("/ssh:user@host:" "remote-shell" "/etc/profiles/per-user/xameer/bin/zsh")
+                                   ("/sshfs:" "direct-async-process" t)))
+(customize-set-variable 'tramp-encoding-shell "/etc/profiles/per-user/xameer/bin/zsh")
+(setq tramp-terminal-type "tramp")
+(add-to-list 'tramp-remote-path 'tramp-own-remote-path)
+(use-package
+  git-gutter+
+  :config (global-git-gutter+-mode t)
+
+  (setq git-gutter+-modified-sign " ") ;; two space
+  (setq git-gutter+-added-sign "+") ;; multiple character is OK
+  (setq git-gutter+-deleted-sign "-")
+
+  (set-face-foreground 'git-gutter+-modified "magenta")
+  (set-face-foreground 'git-gutter+-added "dark green")
+  (set-face-foreground 'git-gutter+-deleted "red"))
+
+                                        ; add this so that git gutter plus does not screw up tramp sessions
+                                        ; it disables GGP during tramp
+(defun git-gutter+-refresh ()
+  (git-gutter+-clear)
+  (when (not (file-remote-p (buffer-file-name)))
+    (let ((file (buffer-file-name)))
+      (when (and file (file-exists-p file))
+        (if (file-remote-p file)
+            (let* ((repo-root (git-gutter+-root-directory file))
+                   (default-directory
+                    (git-gutter+-remote-default-directory
+                     repo-root file)))
+              (git-gutter+-process-diff
+               (git-gutter+-remote-file-path repo-root file)))
+          (git-gutter+-process-diff
+           (git-gutter+-local-file-path file)))))))
+(defun find-alternative-file-with-sudo ()
+  (interactive)
+  (let ((fname (or buffer-file-name
+                   dired-directory)))
+    (when fname
+      (if (string-match "^/sudo:root@localhost:" fname)
+          (setq fname (replace-regexp-in-string
+                       "^/sudo:root@localhost:" ""
+                       fname))
+        (setq fname (concat "/sudo:root@localhost:" fname)))
+      (find-alternate-file fname))))
+
+
+(use-package tramp-nspawn
+  :ensure t
+  )
+
+(use-package tramp-sh
+  :after tramp
+  :custom (tramp-use-ssh-controlmaster-options nil))
+(use-package tramp
+  :config
+  (add-to-list 'tramp-default-method-alist
+               '("\\`localhost\\'" "\\`root\\'" "su"))
+
+  ;; Do not connect to root directly to specific hosts, but use user and then
+  ;; su/sudo
+  (add-to-list 'tramp-default-proxies-alist
+               '("192\\.168\\.29\\.223" "\\`root\\'" "/ssh:%h:"))
+
+  ;; Seriously speed things up by setting async usage with tramp
+  ;; https://www.gnu.org/software/tramp/#Improving-performance-of-asynchronous-remote-processes-1
+
+  ;; sending fails
+
+  ;; Speed up tramp by reusing connetions
+  (setq tramp-ssh-controlmaster-options
+        (concat
+         "-o ControlPath=~/.ssh-%%r@%%h:%%p "
+         "-o ControlMaster=auto -o ControlPersist=yes"))
+
+
+  (setq tramp-default-host "localhost")
+  (setq tramp-default-method "ssh")
+
+  (add-hook 'after-init-hook 'tramp-nspawn-setup))
+(provide 'my-tramp)

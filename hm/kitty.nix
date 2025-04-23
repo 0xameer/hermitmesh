@@ -1,0 +1,29 @@
+{ config, nixgl, pkgs, lib, ... }: {
+  home.sessionVariables = {
+    TERMINAL = "kitty";
+    TERMINFO_DIRS = "${pkgs.kitty.terminfo.outPath}/share/terminfo";
+  };
+
+  programs.kitty = {
+    enable = true;
+    package = config.lib.nixGL.wrap pkgs.kitty;
+    shellIntegration.enableZshIntegration = true;
+    theme = "Solarized Dark";
+    settings = {
+      enable_audio_bell = false;
+      hide_window_decorations = false;
+      #confirm_os_window_close = 0;
+      background_opacity = "0.92";
+      font_size = "12.0";
+      font_family = "BerkeleyMono Nerd Font";
+      bold_font = "auto";
+      italic_font = "auto";
+      bold_italic_font = "auto";
+    };
+    keybindings = {
+      "ctrl+plus" = "change_font_size all +2.0";
+      "ctrl+minus" = "change_font_size all -2.0";
+    };
+
+  };
+}
