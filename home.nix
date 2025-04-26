@@ -25,6 +25,7 @@ in {
     ripgrep
     buildpack
     nixpkgs-fmt
+    markdownlint-cli2
     wl-clipboard
     xclip
     marksman

@@ -210,7 +210,7 @@
                 treefmt.enable = false;
                 nixfmt-classic.enable = true;
                 flake-checker.enable = false;
-                markdownlint.enable = true;
+                markdownlint.enable = false;
                 html-tidy.enable = true;
                 actionlint.enable = false;
                 hunspell.enable = false;

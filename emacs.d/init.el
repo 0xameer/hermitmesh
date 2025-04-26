@@ -494,14 +494,14 @@
 
 
 
-(use-package flycheck-languagetool
-  :hook
-  (text-mode . (lambda () (require 'flycheck-languagetool)))
+;; (use-package flycheck-languagetool
+;;   :hook
+;;   (text-mode . (lambda () (require 'flycheck-languagetool)))
 
-  :init
-  (setq flycheck-languagetool-server-jar "/etc/profiles/per-user/xameer/share/languagetool-server.jar")
-  (setq flycheck-languagetool-server-port "15151")
-  (setq flycheck-languagetool-language "en-US"))
+;;   :init
+;;   (setq flycheck-languagetool-server-jar "/etc/profiles/per-user/xameer/share/languagetool-server.jar")
+;;   (setq flycheck-languagetool-server-port "15151")
+;;   (setq flycheck-languagetool-language "en-US"))
 
 
 ;;deprecated lsp-grammarly
