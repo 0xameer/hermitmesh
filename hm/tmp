@@ -1,0 +1,37 @@
+               function currency() (
+                 amount=${"1:-1"}
+      #            fromcurrency=${"2:-USD"}
+      #            tocurrency=${"3:-EUR"}
+      #                          rate=$(curl -s "https://api.exchangeratesapi.io/latest?base=$fromcurrency&symbols=$tocurrency"|jq ".rates.$tocurrency")
+                               printf "$amount $fromcurrency: %.02f $tocurrency\n" $(($amount * $rate))
+                 )
+		      function mosh() {
+            case $@ in
+            hostname)
+              command mosh bastion.domain.com -- bash -c 'echo "Bouncing via bastion..." && echo && ssh hostname.domain.com
+              ;
+            *)
+              command mosh "$@"
+              ;;
+            esac
+          }
+	                      function _fzf_comprun() {
+                    local command=$1
+                    shift
+
+                    case "$command" in
+                      tree)         find . -type d | fzf --preview 'tree -C {}' "$@";;
+                      *)            fzf "$@" ;;
+                    esac
+                      }
+                function gpurge() {
+                 git fetch -p && \
+                 git branch -vv | grep ': gone]' | awk '{print $1}' | xargs git branch -D}
+		                      function  tmuxup(){tmux copy-mode -u}
+                      zle -N tmuxup
+                      bindkey '^[v' tmuxup
+                     function _fzf_complete_git() {
+                     _fzf_complete -- "$@" < <(
+                      git --help -a | grep -E '^\s+' | awk '{print $1}'
+                        )
+                      }

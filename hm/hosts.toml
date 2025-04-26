@@ -1,0 +1,23 @@
+[networks.vpn]
+    v4 = "10.100.0.0" #/24
+
+    [hosts.thinkpad]
+    network = "vpn"
+    ssh = { pubkey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO7zGAceSiqFtWHwt7HVjN24SCyWCC26l6YrgUP/qtPcxameer@thinkpad" }
+
+    [hosts.thinkpad.wireguard]
+    pubkey = "XXyyJ9GlIiZnUm+Bkpz+NSrFiosjfY4FB2PgLXVPLkI="
+    addrs = { v4 = "10.100.0.15" }
+
+    [hosts.aion]
+    addrs = { v4 = "192.168.1.49" }
+
+
+    [ssh.keys]
+    xameer = [ "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCbm1/zJQzqBZAV7sVka8mGyCD1qPqAvL0/bO8G9PCNyMw5x0a+V67DWlSON4B5Mp9462NC+ezSmOkuev44q/Byql/OUUKoGNHmXf1ariHQkte7Q9gNu+Lg70g5RCcQ/ik11T3UMey6o7iX64hYL4Dr1cqXuBQ6XflGhlxR+SPxx0CsniPWNyufHCXDu7WP35u9VHt0UxLAHKmbPmvSB91GqEro/FDrnMDDs4p5j70iBn4hSqRc8dk3wdzRITnGKETtRjh8x7QKixC61dpEB0qMNe7Z8kepb1YnQy15CfihLLnG4OMiNkl54iJxBEelgeuQ4krLDPB6hvEpeSNr0jhRJlI/wzXIIQqNa5ABHWC08kIsxx9mwgRbJ2+Bsl0oJeo+drRy71z5xlUkbxL0YCLD0xRCKgf/kHOiJN+e+YdUD4bajwxSyRYZwOeExHdnrd1ES00Xfwnl7/nGdUW9DYMvov6P8uuFwv/jJEGGJgxgnXn69bQn731plGiCjiTpUs8= Android Password Store" ]
+    # other user
+    root = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDnMd6ZXRgTeHBsN113k1+BNb6vv1XTcWjMz0oRt2bHD deploy-disroot"
+"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDAvgd/YwEa4GI5HkorVvMqwQtgVRLZvD23W8ypJz+yv jasitis@gmail.com"
+"ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCbm1/zJQzqBZAV7sVka8mGyCD1qPqAvL0/bO8G9PCNyMw5x0a+V67DWlSON4B5Mp9462NC+ezSmOkuev44q/Byql/OUUKoGNHmXf1ariHQkte7Q9gNu+Lg70g5RCcQ/ik11T3UMey6o7iX64hYL4Dr1cqXuBQ6XflGhlxR+SPxx0CsniPWNyufHCXDu7WP35u9VHt0UxLAHKmbPmvSB91GqEro/FDrnMDDs4p5j70iBn4hSqRc8dk3wdzRITnGKETtRjh8x7QKixC61dpEB0qMNe7Z8kepb1YnQy15CfihLLnG4OMiNkl54iJxBEelgeuQ4krLDPB6hvEpeSNr0jhRJlI/wzXIIQqNa5ABHWC08kIsxx9mwgRbJ2+Bsl0oJeo+drRy71z5xlUkbxL0YCLD0xRCKgf/kHOiJN+e+YdUD4bajwxSyRYZwOeExHdnrd1ES00Xfwnl7/nGdUW9DYMvov6P8uuFwv/jJEGGJgxgnXn69bQn731plGiCjiTpUs8= Android Password Store"
+"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILtVe+szzhEcPLATMNy06dSB3TRAj9j3AZSMf4lU2s4n builds.sr.ht" ]

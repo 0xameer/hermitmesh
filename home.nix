@@ -1,35 +1,62 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
+let
+  name = [ "xameer" "carnotweat" ];
+  # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
 
-{
-  # TODO please change the username & home directory to your own
+in {
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
-
+  imports = [ ./hm ];
+  home.sessionVariables = rec {
+    SHELL = "zsh";
+    EDITOR = "${pkgs.emacs-nox} -nw -a \\ \\";
+    GIT_EDITOR = EDITOR;
+    VISUAL = "${pkgs.emacs-nox} -cna \\ \\";
+  };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
     #"Xcursor.size" = 16;
     #"Xft.dpi" = 172;
   };
-
-  # Packages that should be installed to the user profile.
-  home.packages = with pkgs;
-    [
-
-    ];
-
-  programs.git = {
-    package = pkgs.gitAndTools.gitFull;
+  # FIXME
+  # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
+  home.packages = with pkgs; [
+    gitflow
+    ripgrep
+    buildpack
+    nixpkgs-fmt
+    wl-clipboard
+    xclip
+    marksman
+    pre-commit
+  ];
+  programs.lazygit = {
     enable = true;
-    userName = "carnotweat";
-    userEmail = "jasitis@gmail.com";
-    #merge.conflictstyle = "diff3";
-    #
-    signing = {
-      key = "C9290C2784FA98B480ABABB71FB20D8EE8067117";
-      signByDefault = true;
+
+    settings = {
+      git = {
+        paging = {
+          colorArg = "always";
+          useConfig = true;
+        };
+      };
     };
   };
-  # starship - an customizable prompt for any shell
+
+  programs.ssh = {
+    enable = true;
+    matchBlocks = {
+      "*" = {
+        extraOptions = {
+          # ?
+          #AddKeysToAgent = "yes";
+          #UseKeychain = "yes";
+          IdentitiesOnly = "yes";
+        };
+      };
+    };
+  };
+
   programs.starship = {
     enable = true;
     # custom settings
@@ -40,14 +67,24 @@
       line_break.disabled = true;
     };
   };
+  systemd.user.services.clipboard-manager = {
+    Unit = {
+      Description = "Clipboard manager";
+      After = "graphical-session-pre.target";
+      PartOf = "graphical-session.target";
+    };
+    Service = {
+      ExecStart =
+        "${pkgs.wl-clipboard}/bin/wl-paste -t text --watch clipman store --no-persist --max-items=200 --histpath=~/.local/share/clipman-primary.json";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install = { WantedBy = [ "graphical-session.target" ]; };
+  };
+
   systemd.user.services.emacs.Unit = {
     After = [ "graphical-session-pre.target" ];
     PartOf = [ "graphical-session.target" ];
-  };
-  #services.pass-secret-service.storePath =
-  programs.browserpass = {
-    enable = true;
-    browsers = [ "firefox" "librewolf" ];
   };
 
   services.emacs = {
@@ -59,6 +96,7 @@
     socketActivation.enable = true;
     startWithUserSession = "graphical";
   };
+
   services.gpg-agent = {
     enable = true;
     defaultCacheTtl = 86400;
@@ -73,6 +111,7 @@
     '';
   };
   services.ssh-agent.enable = true;
+  # essentials
   programs.gpg = {
     enable = true;
     settings = {
@@ -82,7 +121,40 @@
 
   };
 
+  # eo essentials
   accounts.email = {
+    # FIXME problmes with sendemail
+    # accounts.disroot = {
+    #   address = "xameer@disroot.org";
+    #   gpg = {
+    #     #key = "";
+    #     signByDefault = true;
+    #   };
+
+    #   imap = {
+    #     host = "disroot.org";
+    #     port = 993;
+    #     tls = {
+    #       enable = true;
+    #       useStartTls = false;
+    #     };
+    #   };
+    #   smtp = {
+    #     host = "disroot.org";
+    #     port = 587;
+    #     tls = {
+    #       enable = true;
+    #       useStartTls = true;
+    #     };
+    #   };
+    #   realName = "xameer";
+    #   signature = {
+    #     text = ''
+    #       Send messages, not metadata
+    #     '';
+    #     showSignature = "append";
+    #   };
+    # };
     accounts.gmail = {
       address = "jasitis@gmail.com";
       gpg = {
@@ -127,15 +199,25 @@
       userName = "jasitis";
     };
   };
-  programs.mbsync.enable = true;
-  programs.msmtp.enable = true;
+
   programs.notmuch = {
     enable = true;
     hooks = { preNew = "mbsync --all"; };
   };
+  programs.thefuck = {
+    enable = true;
+    enableInstantMode = true;
+    enableZshIntegration = true;
+    enableBashIntegration = true;
+  };
+  programs.jq = { enable = true; };
   programs.password-store = {
     enable = true;
     package = pkgs.pass.withExtensions (exts: [ exts.pass-otp ]);
+    settings = {
+      PASSWORD_STORE_DIR =
+        "${config.home.homeDirectory}/.local/share/password-store";
+    };
   };
   programs.fd = { enable = true; };
 
@@ -143,27 +225,51 @@
     enable = true;
     config = {
       # redirected to /dev/null ?
-      disable_stdin = false;
+      #disable_stdin = false;
       stric_env = true;
       warn_timeout = "120s";
-      hide_env_diff = false;
+      #hide_env_diff = true;
       # trusted dirs
       #[whitelist]
       #includes the envrc in subdirs too
       #prefix = ["/root/sysconf" "~/clone/deltanix"]
     };
-    stdlib = "\n";
-    # true by default
-    #enableBashIntegration = true;
     nix-direnv.enable = true;
   };
-  programs.emacs = { enable = true; };
-  programs.zsh = { enable = true; };
+
   programs.bash = {
     enable = true;
     enableCompletion = true;
     bashrcExtra = ''
       export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin"
+        # Create ssh sockets directory with the following code:
+        if [[ ! -d /tmp/ssh-sockets/ ]]; then
+          mkdir -p /tmp/ssh-sockets
+          chmod 700 /tmp/ssh-sockets
+        fi
+
+          # Put the line below in ~/.bashrc or ~/bash_profile:
+      #
+      #   eval "$(jump shell bash)"
+      #
+      # The following lines are autogenerated:
+
+      # __jump_prompt_command() {
+      #   local status=$?
+      #   jump chdir && return $status
+      # }
+
+      # j() {
+      #   local dir="$(jump cd "$@")"
+      #   test -d "$dir"  && cd "$dir"
+      # }
+
+      # [[ "$PROMPT_COMMAND" =~ __jump_prompt_command ]] || {
+      #   PROMPT_COMMAND="__jump_prompt_command;$PROMPT_COMMAND"
+      # }
+
+      # complete -o dirnames -C '__jump_hint' j
+            export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin"
     '';
 
     shellAliases = {

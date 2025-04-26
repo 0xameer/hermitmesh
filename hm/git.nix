@@ -1,85 +1,87 @@
 { config, pkgs, ... }:
 let
-  git-alias = pkgs.fetchFromGitHub {
-    owner = "GitAlias";
-    repo = "gitalias";
-    rev = "38f82c9ff8d70032e21e61779846545df6986dba";
-    sha256 = "sha256-0tRrf2YDk2jAnwLgP9KWGTGRUkRLZYPCvvqk7J09p0g=";
+  git-users = {
+    me = {
+      name = "carnotweat";
+      email = "jasitis@gmail.com";
+      core = { sshCommand = "ssh -i ~/.ssh/id_rsa"; };
+
+    };
+    xameer = {
+      name = "xameer";
+      email = "xameer@disroot.org";
+      core = { sshCommand = "ssh -i ~/.ssh/id_ed25519"; };
+
+    };
   };
-
-  justPushIt = pkgs.writeShellScript "just-push-it" ''
-    git=${config.programs.git.package}/bin/git
-    symbolic_ref="$($git symbolic-ref -q HEAD)"
-    upstream="$($git for-each-ref --format '%(upstream:short)' "$symbolic_ref")"
-    if [[ -n "$upstream" ]]; then
-      exec $git push
-    else
-      exec $git push -u "$($git remote | ${pkgs.fzf}/bin/fzf -1)" HEAD
-    fi
-  '';
-  CiBranch = pkgs.writeShellScript "CiBranch" ''
-            git=${config.programs.git.package}/bin/git
-            BRANCH="$($git for-each-ref \
-          --format='%(objectname) %(refname:short)' refs/heads \
-          | awk "/^$(git rev-parse HEAD)/ {print \$2}"\
-               )"
-    echo $BRANCH
-
-  '';
-  # prs at refs/pull
-in
-{
-  home.sessionVariables = { EDITOR = "vi"; };
-  #    #"emacsclient -a " false " -nc "$@"; };
+in {
+  # for sendemail
+  # programs.mbsync.enable = true;
+  # programs.msmtp.enable = true;
   programs.git = {
-    package = pkgs.gitAndTools.gitFull;
     enable = true;
-    # not sure if it should be a part of my worktree
-    #hooks = { pre-commit = ../.git/hooks/pre-commit; };
-    userName = "carnotweat";
-    userEmail = "jasitis@gmail.com";
-    #merge.conflictstyle = "diff3";
-    #
+    package = pkgs.gitAndTools.gitFull;
+    userName = if git-users == "me" then "carnotweat" else "xameer";
+    userEmail =
+      if git-users == "me" then "jasitis@gmail.com" else "xameer@disroot.org";
     signing = {
       key = "C9290C2784FA98B480ABABB71FB20D8EE8067117";
       signByDefault = true;
     };
-    delta = {
-      enable = true;
-      options = {
-        navigate = true;
-        side-by-side = true;
-      };
-    };
-
     extraConfig = {
-      checkout.defaultRemote = "origin";
-      color.ui = true;
-      user.work.name = "xameer";
-      user.work.email = "xameer@disroot.org";
-      pager = {
-        log = toString pkgs.less + "/bin/less";
-        diff = toString pkgs.less + "/bin/less";
+      sendemail = {
+        smtpencryption = "ssl";
+        smtpserver = "smtp.gmail.com";
+        smtpuser = "jasitis@gmail.com";
+        smtpserverport = 465;
       };
-      include.path = "${git-alias}/gitalias.txt";
-      diff.colorMoved = "default";
-      merge.conflictstyle = "diff3";
-      config = { init.defaultBranch = "main"; };
-    };
+      init = { defaultBranch = "main"; };
+      # if signing with ssh
+      #gpg.format = "ssh";
+      #gpg.ssh.allowedSignersFile = "~/.ssh/allowed_signers";
+      core = {
+        editor = config.home.sessionVariables.EDITOR;
 
-    aliases = {
-      st = "status --short --branch";
-      d = "diff";
-      ds = "diff --staged";
-      co = "checkout";
-      p = "!${justPushIt}";
-      cib = "!${CiBranch}";
+      };
+      mergetool.nixfmt = {
+        cmd = ''nixfmt --mergetool "$BASE" "$LOCAL" "$REMOTE" "$MERGED"'';
+        trustExitCode = true;
+      };
+      #pull = { ff = "only"; };
+      push = { autoSetupRemote = true; };
+      url = { "git@github.com:" = { insteadOf = "https://github.com/"; }; };
+      #diff.tool = "vimdiff";
+      #difftool.prompt = false;
+
     };
-    # puts git config in xdg
-    # can do different git config for different machines
-    includes = [{ path = ./gitlocalconfig; }];
-    # ignores = [
-    #   "#"
-    # ];
+    includes = [
+      {
+        condition = "gitdir:~/clone/dot/";
+        contents.user = git-users.me;
+
+      }
+
+      {
+        condition = "gitdir:~/sandbox/";
+        contents.user = git-users.me;
+
+      }
+
+      {
+        condition = "gitdir:~/clone/bakdot/";
+        contents.user = git-users.me;
+
+      }
+
+      {
+        condition = "gitdir:~/clone/lazy/";
+        contents.user = git-users.xameer;
+
+      }
+
+    ];
+    ignores = [ ".devenv*" ".direnv*" ];
+
   };
+
 }

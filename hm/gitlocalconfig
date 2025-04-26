@@ -1,0 +1,11 @@
+[user]
+	email = jasitis@gmail.com
+	name = carnotweat
+	signingkey = C9290C2784FA98B480ABABB71FB20D8EE8067117
+[init]
+	defaultBranch = main
+[sendemail]
+	smtpEncryption = tls
+	smtpServer = smtp.gmail.com
+	smtpUser = jasitis@gmail.com
+	smtpServerPort = 587

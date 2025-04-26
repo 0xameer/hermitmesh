@@ -1,0 +1,8 @@
+*\~
+.*\~
+.direnv
+.devenv
+result
+*.elc
+.emacs/eln-cache
+tramp.*

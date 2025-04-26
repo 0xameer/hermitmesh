@@ -1,24 +1,30 @@
-# Edit this configuration file to define what should be installed on
-# your system.  Help is available in the configuration.nix(5) man page
-# and in the NixOS manual (accessible by running ‘nixos-help’).
-
-{ config, pkgs, ... }:
+{ lib, config, pkgs, ... }:
 
 {
-  imports = [ # Include the results of the hardware scan.
+  imports = [
+    # Include the results of the hardware scan.
     ./hardware-configuration.nix
     ./tailscale.nix
-    ./podman.nix
+    #./podman.nix
+    #<nixos/nixos/modules/virtualisation/virtualbox-image.nix>
   ];
 
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
+  nix.extraOptions = ''
+    keep-outputs = true
+    keep-derivations = true
+  '';
+  #ping remote gues with Offline host
+  # nix.settings.flake-registry = ""
+  #     Use flakes as much as possible as apparently they do a better job at caching
+  #     While offline make use of --no-build-nix if there is a problem to disables building a new Nix
 
   nix.settings = {
     #use-xdg-base-directories = true;
     experimental-features = "nix-command flakes";
-    #access-tokens = github.com= 
+    #access-tokens = github.com=
     auto-optimise-store = true;
     trusted-users = [ "root" "xameer" ];
     cores = 10; # don't use all available CPUs
@@ -28,33 +34,14 @@
     #   "nix-on-droid.cachix.org-1:56snoMJTXmE7wm+67YySRoTY64Zkivk9RT4QaKYgpkE=" # <---
     # ];
   };
-  virtualisation.vmVariant = {
-    # for systemd services for packages vs uid/gid for persistent store
-    # users.users.nixosvmtest.isSystemUser = true;
 
-    # following configuration is added only when building VM with build-vm
-    users.users.root.initialPassword = "root";
-    virtualisation.cores = 20;
-  };
+  networking.hostName = "thinkpad"; # Define your hostname.
+  networking.wireless = { enable = false; };
 
-  networking.hostName = "nixos"; # Define your hostname.
-  networking.wireless = {
-  enable = false;
-  
-  };
-  # Enables wireless support via wpa_supplicant.
-
-  # Configure network proxy if necessary
-  # networking.proxy.default = "http://user:password@proxy:port/";
-  # networking.proxy.noProxy = "127.0.0.1,localhost,internal.domain";
-
-  # Enable networking
   networking.networkmanager.enable = true;
 
-  # Set your time zone.
   time.timeZone = "Asia/Kolkata";
 
-  # Select internationalisation properties.
   i18n.defaultLocale = "en_IN";
 
   i18n.extraLocaleSettings = {
@@ -79,36 +66,13 @@
 
   # askpass and zsh
 
-  
-
-  #  services.xserver = {
-
-  #   # Don't install feh into systemPackages
-  #   # refs <nixpkgs/nixos/modules/services/x11/desktop-managers>
-  #   desktopManager.session = mkForce [];
-
-  #   enable = true;
-  #   display = 11;
-  #   tty = 11;
-
-  #   synaptics = {
-  #     enable = true;
-  #     twoFingerScroll = true;
-  #     accelFactor = "0.035";
-  #   };
-  # };
-
-  # Configure keymap in X11
   services.xserver = {
     layout = "us";
     xkbVariant = "";
   };
 
-  # Enable CUPS to print documents.
-  services.printing.enable = true;
+  #services.printing.enable = true;
 
-  # Enable sound with pipewire.
-  # sound.enable = true;
   hardware.pulseaudio.enable = false;
   security.rtkit.enable = true;
   services.pipewire = {
@@ -116,18 +80,8 @@
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    # If you want to use JACK applications, uncomment this
-    #jack.enable = true;
-
-    # use the example session manager (no others are packaged yet so this is enabled by default,
-    # no need to redefine it in your config for now)
-    #media-session.enable = true;
   };
 
-  # Enable touchpad support (enabled default in most desktopManager).
-  # services.xserver.libinput.enable = true;
-
-  # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.xameer = {
     isNormalUser = true;
     description = "xameer";
@@ -150,8 +104,6 @@
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
-  # List packages installed in system profile. To search, run:
-  # $ nix search wget
   environment.systemPackages = with pkgs; [
     #  vim # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
     #  wget
@@ -166,6 +118,13 @@
     python311Packages.setuptools
     direnv
   ];
+  programs.mosh = {
+    enable = true;
+    openFirewall = true;
+    #withUtemper = true;
+  };
+  # for nix buo;d machines
+
   programs.zsh.enable = true;
   programs.starship.enable = true;
   # Some programs need SUID wrappers, can be configured further or are
@@ -190,12 +149,6 @@
     pinentry = pkgs.pinentry-gnome3;
     guiSupport = false;
   };
-
-  # Open ports in the firewall.
-  # networking.firewall.allowedTCPPorts = [ ... ];
-  # networking.firewall.allowedUDPPorts = [ ... ];
-  # Or disable the firewall altogether.
-  # networking.firewall.enable = false;
 
   # This value determines the NixOS release from which the default
   # settings for stateful data, like file locations and database versions

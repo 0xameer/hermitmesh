@@ -9,6 +9,11 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-24.11";
     # home-manager, used for managing user configuration
+
+    nixgl = {
+      url = "github:guibou/nixGL";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     rycee-nurpkgs = {
       url = "gitlab:rycee/nur-expressions?dir=pkgs/firefox-addons";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -40,38 +45,90 @@
   };
 
   outputs = inputs@{ self, nixpkgs, home-manager, nur, emacs-overlay
-    , pre-commit-hooks, rycee-nurpkgs, nixpkgs-unstable, devshell, devenv, ...
-    }:
+    , pre-commit-hooks, nixgl, rycee-nurpkgs, nixpkgs-unstable, devshell, devenv
+    , ... }:
     let
       system = "x86_64-linux";
       forAllSystems = nixpkgs.lib.genAttrs nixpkgs.lib.platforms.unix;
+      unstable = import nixpkgs-unstable { inherit system; };
       overlays = [
+        #Not a priroty at this stage
+        #(import ./postgrest.nix)
+        #(prev: final: { local = import ./pkgs { inherit pkgs; }; })
+        devenv.overlays.default
         emacs-overlay.overlays.default
-        # (final: prev: {
-        #   emacs30 = prev.emacsGit.overrideAttrs (old: {
-        #     name = "emacs30";
-        #     src = emacs30-src;
-        #     version = emacs30-src.shortRev;
-        #     withImageMagick = true;
-        #     withToolkitScrollBars = false;
-        #     withWebP = true;
-        #     withXwidgets = true;
-        #   });
-        # })
-        #(final: prev: { inherit (nur.repos) instantos; })
+        (final: prev: { inherit (nur.repos) instantos; })
+        nur.overlays.default
+        nixgl.overlay
       ];
-
       nixpkgsFor = forAllSystems (system:
         import nixpkgs {
           inherit system;
-          #overlays = overlays;
+          overlays = overlays;
         });
     in {
+      nixosModules.base = { pkgs, ... }: {
+        system.stateVersion = "22.05";
+
+        # Configure networking
+        networking.useDHCP = false;
+        networking.interfaces.eth0.useDHCP = true;
+
+        # Create user "test"
+        services.getty.autologinUser = "test";
+        users.users.test.isNormalUser = true;
+
+        # Enable passwordless \u2018sudo\u2019 for the "test" user
+        users.users.test.extraGroups = [ "wheel" ];
+        security.sudo.wheelNeedsPassword = false;
+      };
+      nixosModules.vm = { ... }: {
+        # Make VM output to the terminal instead of a separate window
+        virtualisation.vmVariant.virtualisation.graphics = false;
+      };
 
       nixosConfigurations = {
-        # TODO please change the hostname to your own
+        linuxVM = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          modules = [ self.nixosModules.base self.nixosModules.vm ];
+        };
+
+        # one for container
+        # nix build .#nixosConfigurations.machineIso.config.system.build.isoImage
+        # rs-deploy for iso boot on remote host
+        # toplevel=$(nixos-rebuild build --no-flake)
+        # diskoScript=$(nix-build -E "((import <nixpkgs> {}).nixos [ ./configuration.nix ]).diskoScript")
+        # nixos-anywhere --store-paths "$diskoScript" "$toplevel" root@target-host
+
+        machineIso = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          modules = [
+            ./configuration.nix
+            # optional get system hm module here.
+            (nixpkgs
+              + "/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix")
+            (nixpkgs + "/nixos/modules/installer/cd-dvd/channel.nix")
+            ({ pkgs, ... }: {
+              # Enable SSH in the boot process.
+              systemd.services.sshd.wantedBy =
+                pkgs.lib.mkForce [ "multi-user.target" ];
+              users.users.root.openssh.authorizedKeys.keys = [
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAKshqnmWvq+0PuQ//zV+AhYNUwu04OBfdacbAloe9GG xameer@disroot.org"
+              ];
+              isoImage.squashfsCompression = "gzip -Xcompression-level 1";
+              networking = {
+                usePredictableInterfaceNames = false;
+                useDHCP = true;
+                nameservers = [ "8.8.8.8" ];
+              };
+            })
+          ];
+        };
+
+        # HOST
         thinkpad = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
+          specialArgs = { inherit inputs system unstable rycee-nurpkgs; };
           modules = [
             ./configuration.nix
 
@@ -82,17 +139,20 @@
               home-manager.useGlobalPkgs = true;
               home-manager.useUserPackages = true;
 
-              # TODO replace ryan with your own username
-              home-manager.users.xameer = import ./home.nix;
+              home-manager.extraSpecialArgs = {
+                flake-inputs = inputs // { inherit nixpkgsFor; };
+                inherit inputs rycee-nurpkgs system unstable nixgl;
+              };
+              home-manager.backupFileExtension = "hm-backup";
 
-              # Optionally, use home-manager.extraSpecialArgs to pass arguments to home.nix
+              home-manager.users.xameer = import ./home.nix;
             }
           ];
         };
 
       };
       packages = forAllSystems (system: {
-
+        linuxVM = self.nixosConfigurations.linuxVM.config.system.build.vm;
         ci = self.devShells.${system}.default.ci;
         devenv-up = self.devShells.${system}.default.config.procfileScript;
         devenv-test = self.devShells.${system}.default.config.test;
@@ -100,6 +160,18 @@
       devShells = forAllSystems (system:
         let pkgs = nixpkgsFor.${system};
         in {
+          # also for buildbox and nanlibs on riscv
+          # copy-over-ssh = rec {
+          #   name = "copy-over-ssh";
+          #   source = builtins.readFile ./hm.copy-over-ssh.sh;
+          #   script = (pkgs.writeShellScriptBin name source).overrideAttrs
+          #     (old: {
+          #       buildCommand = ''
+          #         ${old.buildCommand}
+          #          patchShebangs $out'';
+          #     });
+          #   buildInputs = [ riscv-toolchain.newlib-nano ];
+          # };
           dot = pkgs.mkShellNoCC {
             buildInputs = with pkgs; [
               (writeScriptBin "dot-clean" ''
@@ -126,6 +198,7 @@
                   ./result/sw/bin/darwin-rebuild switch --flake .
                 fi
               '')
+
             ];
           };
           # devenv hooks for emacs
@@ -140,7 +213,7 @@
                 markdownlint.enable = true;
                 html-tidy.enable = true;
                 actionlint.enable = false;
-                hunspell.enable = true;
+                hunspell.enable = false;
               };
             }];
           };

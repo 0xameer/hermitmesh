@@ -1,170 +1,166 @@
 { config, nixgl, lib, pkgs, flake-inputs, system, ... }:
 let
-  emacsPkgs =
-    let
-      # an elisp lib which can be loaded with init.el
+  emacsPkgs = let
+    # an elisp lib which can be loaded with init.el
 
-      custom-runtime-env-el =
-        let
-          tex = pkgs.texlive.combine { inherit (pkgs.texlive) scheme-full dvipng; };
-          # for ld_library_path
-        in
-        pkgs.writeTextFile {
-          name = "custom-runtime-env.el";
-          text = ''
-            (setenv "PATH" (concat (getenv "NIX_PATH")
-                                   "${pkgs.pandoc}/bin:${pkgs.jdk23_headless}/bin/java:${pkgs.bibtex2html}/bin"))
-            (add-to-list 'exec-path "${pkgs.jdk23_headless}/bin/java")
-            (add-to-list 'exec-path "${pkgs.sqlite}/bin")
-            (add-to-list 'exec-path "${pkgs.nixfmt}/bin")
-            (add-to-list 'exec-path "${pkgs.nixpkgs-fmt}/bin")
-            (add-to-list 'exec-path "${pkgs.libtool}/bin")
-            (add-to-list 'exec-path "${pkgs.libvterm}/bin")
-            (add-to-list 'exec-path "${pkgs.xclip}/bin")
-            (add-to-list 'exec-path "${pkgs.wl-clipboard}/bin")
-            (add-to-list 'exec-path "${pkgs.hledger}/bin")
-             (add-to-list 'exec-path "${pkgs.wl-clipboard-x11}/bin")
-            (add-to-list 'exec-path "${pkgs.universal-ctags}/bin")
-            (add-to-list 'exec-path "${pkgs.global}/bin")
-            (add-to-list 'exec-path "${pkgs.pandoc}/bin")
-            (add-to-list 'exec-path "${pkgs.hugo}/bin")
-          '';
-        };
+    custom-runtime-env-el = let
+      tex = pkgs.texlive.combine { inherit (pkgs.texlive) scheme-full dvipng; };
+      # for ld_library_path
+    in pkgs.writeTextFile {
+      name = "custom-runtime-env.el";
+      text = ''
+        (setenv "PATH" (concat (getenv "NIX_PATH")
+                               "${pkgs.pandoc}/bin:${pkgs.nixpkgs-fmt}/bin:${pkgs.bibtex2html}/bin"))
 
-      custom-runtime-env = pkgs.stdenv.mkDerivation {
-        name = "emacs-custom-runtime-env";
-        phases = [ "installPhase" ];
+        (add-to-list 'exec-path "${pkgs.sqlite}/bin")
+        (add-to-list 'exec-path "${pkgs.nixfmt}/bin")
+        (add-to-list 'exec-path "${pkgs.nixpkgs-fmt}/bin")
+        (add-to-list 'exec-path "${pkgs.libtool}/bin")
+        (add-to-list 'exec-path "${pkgs.libvterm}/bin")
+        (add-to-list 'exec-path "${pkgs.xclip}/bin")
+        (add-to-list 'exec-path "${pkgs.wl-clipboard}/bin")
+        (add-to-list 'exec-path "${pkgs.hledger}/bin")
+         (add-to-list 'exec-path "${pkgs.wl-clipboard-x11}/bin")
+        (add-to-list 'exec-path "${pkgs.universal-ctags}/bin")
+        (add-to-list 'exec-path "${pkgs.global}/bin")
+        (add-to-list 'exec-path "${pkgs.pandoc}/bin")
+        (add-to-list 'exec-path "${pkgs.hugo}/bin")
+      '';
+    };
 
-        installPhase = ''
-          mkdir -p $out/share/emacs/site-lisp
-          cp ${custom-runtime-env-el} $out/share/emacs/site-lisp/custom-runtime-env.el
-        '';
-      };
-    in
-    epkgs:
-    (with epkgs.melpaPackages; [
-      pdf-tools
-      aio
-      company-ngram
-      flycheck-languagetool
-      writegood-mode
-      tempel-collection
-      #ox-mdx-deck
-      org-contacts
-      ellama
-      yankpad
-      mastodon
-      lsp-ltex
-      languagetool
-      flycheck-vale
-      emojify
-      yasnippet-snippets
-      #org-caldav
-      prettier
-      multiple-cursors
-      which-key
-      alarm-clock
-      git-link
-      fedi
-      totp
-      totp-auth
-      tree-sitter
-      khardel
-      gmail2bbdb
-      htmlize
-      ol-notmuch
-      org-msg
-      org-caldav
-      calfw
-      calfw-ical
-      calfw-org
-      org-vcard
-      vdirel
-      bbdb
-      notmuch-bookmarks
-      idris-mode
-      toggle-term
-      editorconfig
-      xterm-color
-      vterm
-      cedit
-      paredit
-      detached
-      eros
-      remind-bindings
-      auto-complete
-      load-bash-alias
-      git-auto-commit-mode
-      #smtpmail-multi
-      ac-haskell-process
-      #workgroups2
-      async
-      dired-rsync
-      dired-rsync-transient
-      async-backup
-      general
-      android-env
-      eshell-vterm
-      format-all
-      nixfmt
-      nixpkgs-fmt
-      apheleia
-      rg
-      use-package-hydra
-      hydra
-      password-store
-      dired-subtree
-      dired-hide-dotfiles
-      deferred
-      dash
-      org-ql
-      elfeed-org
-      elfeed-protocol
-      elfeed-tube
-      elfeed-tube-mpv
-      notmuch
-      w3m
-      ace-link
-      emms
-      counsel-dash
-      #swiper
-      org-download
-      org-attach-screenshot
-      emamux
-      marginalia
-      embark
-      corfu
-      consult
-      simpleclip
-      anzu
-      avy
-      reformatter
-      diminish
-      rust-mode
-      haskell-mode
-      go-mode
-      detached
-      magit
-      ob-nix
-      ob-rust
-      exec-path-from-shell
-      nix-update
-      solarized-theme
-      almost-mono-themes
-      parinfer-rust-mode
-      mu4e-alert
-      tmux-pane
-      magit-todos
-      elfeed
-      #org-elfeed
-      exec-path-from-shell
-      #hledger-mode
+    custom-runtime-env = pkgs.stdenv.mkDerivation {
+      name = "emacs-custom-runtime-env";
+      phases = [ "installPhase" ];
 
-    ]) ++ (with epkgs.elpaPackages;
+      installPhase = ''
+        mkdir -p $out/share/emacs/site-lisp
+        cp ${custom-runtime-env-el} $out/share/emacs/site-lisp/custom-runtime-env.el
+      '';
+    };
+  in epkgs:
+  (with epkgs.melpaPackages; [
+    pdf-tools
+    aio
+    # namespaces
+    company-ngram
+    #flycheck-languagetool
+    writegood-mode
+    tempel-collection
+    #ox-mdx-deck
+    org-contacts
+    ellama
+    yankpad
+    mastodon
+    lsp-ltex
+    #languagetool
+    flycheck-vale
+    emojify
+    yasnippet-snippets
+    #org-caldav
+    prettier
+    multiple-cursors
+    which-key
+    alarm-clock
+    git-link
+    fedi
+    totp
+    totp-auth
+    tree-sitter
+    khardel
+    gmail2bbdb
+    htmlize
+    ol-notmuch
+    org-msg
+    org-caldav
+    calfw
+    calfw-ical
+    calfw-org
+    org-vcard
+    vdirel
+    bbdb
+    notmuch-bookmarks
+    idris-mode
+    toggle-term
+    editorconfig
+    xterm-color
+    vterm
+    cedit
+    paredit
+    detached
+    eros
+    remind-bindings
+    auto-complete
+    load-bash-alias
+    git-auto-commit-mode
+    #smtpmail-multi
+    ac-haskell-process
+    #workgroups2
+    async
+    dired-rsync
+    dired-rsync-transient
+    async-backup
+    general
+    android-env
+    eshell-vterm
+    format-all
+    nixfmt
+    nixpkgs-fmt
+    apheleia
+    rg
+    use-package-hydra
+    hydra
+    password-store
+    dired-subtree
+    dired-hide-dotfiles
+    deferred
+    dash
+    org-ql
+    elfeed-org
+    elfeed-protocol
+    elfeed-tube
+    elfeed-tube-mpv
+    notmuch
+    w3m
+    ace-link
+    emms
+    counsel-dash
+    #swiper
+    org-download
+    org-attach-screenshot
+    emamux
+    marginalia
+    embark
+    corfu
+    consult
+    simpleclip
+    anzu
+    avy
+    reformatter
+    diminish
+    rust-mode
+    haskell-mode
+    go-mode
+    detached
+    magit
+    ob-nix
+    ob-rust
+    exec-path-from-shell
+    nix-update
+    solarized-theme
+    almost-mono-themes
+    parinfer-rust-mode
+    mu4e-alert
+    tmux-pane
+    magit-todos
+    elfeed
+    #org-elfeed
+    exec-path-from-shell
+    #hledger-mode
+
+  ]) ++ (with epkgs.elpaPackages;
     let
       # for any trivialbuilds where version need be defined as rev
-    in
-    [
+    in [
       system-packages
       eglot
       tempel
@@ -194,17 +190,18 @@ let
           sha256 = "WHPV4VTq1/ahtJxRCN+qHHCYKE7YvJdyHNMesfhTM8Y=";
         };
       })
-      (epkgs.trivialBuild {
-        pname = "rustowl";
-        version = "v0.1.3";
-        packageRequires = with pkgs; [ cargo rustfmt ];
-        src = pkgs.fetchFromGitHub {
-          owner = "cordx56";
-          repo = "rustowl";
-          rev = "b56fbab9754030959f605cccb5d1f2cf7dd07616";
-          sha256 = "WHPV4VTq1/ahtJxRCN+qHHCYKE7YvJdyHNMesfhTM8Y=";
-        };
-      })
+
+      # (epkgs.trivialBuild {
+      #   pname = "rustowl";
+      #   version = "v0.2.2";
+      #   packageRequires = with pkgs; [ cargo rustfmt ];
+      #   src = pkgs.fetchFromGitHub {
+      #     owner = "cordx56";
+      #     repo = "rustowl";
+      #     rev = "99bff662d029f41325d72cb43646bb888ca4015c";
+      #     sha256 = "ZAqAGOJReATymm2aL0XbXJG+PVhmhliIupEE3/4aGZw=";
+      #   };
+      # })
       (epkgs.trivialBuild {
         pname = "blog";
         version = "";
@@ -239,17 +236,17 @@ let
           #inherit rev sha256;
         };
       })
-      (epkgs.trivialBuild rec {
-        pname = "pycarddavel";
-        version = "v1.0.1";
-        src = pkgs.fetchFromGitHub {
-          owner = "DamienCassou";
-          repo = pname;
-          rev = "80cffbc70aa72dc9de311e5cf172664f76b4b7e0";
-          sha256 = "sha256-ZcSKhdPe643uzwRA5IjdLcDSU1Gd0hEL8CXSVB5/gys=";
-          #inherit rev sha256;
-        };
-      })
+      # (epkgs.trivialBuild rec {
+      #   pname = "pycarddavel";
+      #   version = "v1.0.1";
+      #   src = pkgs.fetchFromGitHub {
+      #     owner = "DamienCassou";
+      #     repo = pname;
+      #     rev = "80cffbc70aa72dc9de311e5cf172664f76b4b7e0";
+      #     sha256 = "sha256-ZcSKhdPe643uzwRA5IjdLcDSU1Gd0hEL8CXSVB5/gys=";
+      #     #inherit rev sha256;
+      #   };
+      # })
       # (epkgs.trivialBuild rec {
       #   pname = "tp.el";
       #   version = "v1.0.1";
@@ -269,7 +266,7 @@ let
       pkgs.nixfmt
       pkgs.tree-sitter
       pkgs.khard
-      pkgs.nixpkgs-fmt
+      #pkgs.nixpkgs-fmt
       pkgs.libtool
       pkgs.libvterm
       pkgs.notmuch
@@ -295,9 +292,7 @@ let
       pkgs.wl-clipboard-x11
     ];
   # last block for runtime env path
-in
-{
-  home.sessionVariables = { EDITOR = "emacsclient -c"; };
+in {
 
   home.file.".emacs.d" = {
     source = ./../emacs.d;
@@ -312,7 +307,7 @@ in
     data = "$DRY_RUN_CMD mkdir -p ~/.emacs.d/autosave";
   };
 
-  #home.packages = with pkgs; [ dtach hledger ];
+  #home.packages = with pkgs; [ dtach hledger marksman ];
   services.emacs = {
     enable = true;
     package =

@@ -1,7 +1,11 @@
 { config, nixgl, pkgs, lib, ... }: {
-  home.sessionVariables = {
-    TERMINAL = "kitty";
+  home.sessionVariables = rec {
+    TERMINAL = "xterm-kitty";
     TERMINFO_DIRS = "${pkgs.kitty.terminfo.outPath}/share/terminfo";
+    SHELL = "zsh";
+    EDITOR = "${pkgs.emacs-nox} -nw -a \\ \\";
+    GIT_EDITOR = EDITOR;
+    VISUAL = "${pkgs.emacs-nox} -cna \\ \\";
   };
 
   programs.kitty = {
