@@ -1,20 +1,33 @@
 # README
 
-## first release of hermit mesh, shatring with my host system for reference
+## Reproducibly running processes in isolated namespaces
 
-### try/test without install
+- To run apps in isolated environments, in N NixOs containers with containerd
+runtime.
+
+- git program module as Namespace routing example [^1].
+
+- TODO
+
+  - A nix shim to intercept service mesh API
+  - Integration of the mesh with the container test
+  - Further modularization and less inline expansion in flake.
+
+### try without install
 
 - `nix run .#linuxVM`
 
-- In a container
+- check the system in a nixos containers with containerd runtime.
 
-  - TODO
+  - `nix run -L .\#checks.x86_64-linux.test.driverInteractive`
+
+![TODO run in a container, VM ](./checks.png "namespace isolation in system")
 
 ### Install
 
 - Burn an ISO
 
-  - `nix build .#nixosConfigutrations.machineIso.attr`
+  - `nix build .#nixosConfigurations.machineIso.config.system.build.isoImage`
 
 - On a host machine.
 
@@ -24,12 +37,18 @@ git clone url ~/dot
 nix develop .#dot
 
 dot-apply
+
+dot-sync
+
+#  linear git commit history, for Code review & Semver tags
 ```
 
 - if you clone by some other name, change the flake accordingly
 
-#### custom functions
+#### Custom functions for everyday utils
 
 - *zsh* TAB my-
 
 - *Emacs* M-x my/ , M-x my-
+
+[^1]:  https://git.sr.ht/~carnotweat/hermitmesh/commit/53d6b0e9c1a825121359099c74b7bd63c476be90

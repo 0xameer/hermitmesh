@@ -1,5 +1,6 @@
 {
-  ls = "ls --color=auto -F";
+  #possibly refines ls path, issue with dired
+  #ls = "ls --color=auto -F";
   ta = "tmux attach -t";
   tad = "tmux attach -d -t";
   tsd = "_tmux_directory_session";

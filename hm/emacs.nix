@@ -4,14 +4,15 @@ let
     # an elisp lib which can be loaded with init.el
 
     custom-runtime-env-el = let
-      tex = pkgs.texlive.combine { inherit (pkgs.texlive) scheme-full dvipng; };
+      tex = pkgs.texlive.combine { inherit (pkgs.texlive) scheme-context; };
       # for ld_library_path
     in pkgs.writeTextFile {
       name = "custom-runtime-env.el";
       text = ''
         (setenv "PATH" (concat (getenv "NIX_PATH")
-                               "${pkgs.pandoc}/bin:${pkgs.nixpkgs-fmt}/bin:${pkgs.bibtex2html}/bin"))
+                               "${pkgs.pandoc}/bin:${pkgs.nixpkgs-fmt}/bin:${pkgs.jdk23_headless}/bin/java:${pkgs.bibtex2html}/bin"))
 
+        (add-to-list 'exec-path "${pkgs.jdk23_headless}/bin")
         (add-to-list 'exec-path "${pkgs.sqlite}/bin")
         (add-to-list 'exec-path "${pkgs.nixfmt}/bin")
         (add-to-list 'exec-path "${pkgs.nixpkgs-fmt}/bin")
@@ -163,6 +164,9 @@ let
     in [
       system-packages
       eglot
+      filladapt
+
+      adaptive-wrap
       tempel
       yasnippet
       yasnippet-classic-snippets
@@ -261,6 +265,7 @@ let
     ]) ++ (with epkgs.nongnuPackages; [ org-contrib ]) ++ [
       # for ld_lib path store-paths of epkgs
       pkgs.mu
+
       pkgs.idris
       pkgs.prettierd
       pkgs.nixfmt

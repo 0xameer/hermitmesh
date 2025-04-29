@@ -1,4 +1,4 @@
-{ lib, config, pkgs, ... }:
+{ inputs, unstable, lib, config, pkgs, ... }:
 
 {
   imports = [
@@ -6,6 +6,7 @@
     ./hardware-configuration.nix
     #./tailscale.nix
     #./podman.nix
+    ./test.nix
     #<nixos/nixos/modules/virtualisation/virtualbox-image.nix>
   ];
 
@@ -29,6 +30,10 @@
     trusted-users = [ "root" "xameer" ];
     cores = 10; # don't use all available CPUs
     max-jobs = 40; # number of jobs (builds) in parallel
+    substituters = [ "https://watersucks.cachix.org" ];
+    trusted-public-keys = [
+      "watersucks.cachix.org-1:6gadPC5R8iLWQ3EUtfu3GFrVY7X6I4Fwz/ihW25Jbv8="
+    ];
     #substituters = [ "https://nix-on-droid.cachix.org" ];
     # trusted-public-keys = [
     #   "nix-on-droid.cachix.org-1:56snoMJTXmE7wm+67YySRoTY64Zkivk9RT4QaKYgpkE=" # <---
@@ -93,22 +98,40 @@
       ];
   };
 
-  # Enable automatic login for the user.
-  # services.xserver.displayManager.autoLogin.enable = true;
-  # services.xserver.displayManager.autoLogin.user = "xameer";
-
-  # Workaround for GNOME autologin: https://github.com/NixOS/nixpkgs/issues/103746#issuecomment-945091229
-  # systemd.services."getty@tty1".enable = false;
-  # systemd.services."autovt@tty1".enable = false;
-
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
+  environment.shellInit = let
+    allDicts = pkgs.buildEnv {
+      name = "all-dictionaries";
+      paths = builtins.attrValues pkgs.aspellDicts;
+      pathsToLink = [ "/lib" ];
+    };
+  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+  environment.etc."ssl/certs/mozilla.crt" = {
+    source = pkgs.fetchurl {
+      url = "http://curl.haxx.se/ca/cacert.pem";
+      sha256 = "o/Mowh453dHyvhzqQ6wN7IGeqiCpBCXX2pAaEVMbOqU=";
+    };
+    mode = "444";
+  };
+
+  environment.etc."aspell.conf".text = ''
+    dict-dir ${pkgs.aspellWithDicts (ps: with ps; [ en ])}/lib/aspell
+  '';
+  environment.extraInit = ''
+    export PATH="$HOME/.local/bin:$PATH"
+  '';
+  environment.localBinInPath = true;
+
   environment.systemPackages = with pkgs; [
-    #  vim # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
-    #  wget
+    (aspellWithDicts (ps: with ps; [ cs en ]))
+    unstable.enchant
     nixfmt
     pass
+    wander
+    #it-nomad
+    #nputs.nix-inspect.packages.${system}.default
     zsh-you-should-use
     pass-wayland
     oath-toolkit

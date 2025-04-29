@@ -203,7 +203,8 @@
 
 
 (use-package use-package-ensure-system-package
-  :ensure t)
+  :ensure t
+  )
 
 ;;; leader keys ;;
 (use-package remind-bindings   :hook (after-init . remind-bindings-initialise)   :bind (("C-c C-d" . 'remind-bindings-togglebuffer)
@@ -1184,6 +1185,9 @@
   (flymake-suppress-zero-counters t)
   (flymake-hledger-checks '("accounts" "commodities" "balancednoautoconversion" "ordereddates")) ; "recentassertions" "payees" "tags" "uniqueleafnames" https://hledger.org/hledger.html#check
   )
+
+
+
 (use-package eglot-x
   :ensure rust-mode
   ;;(eglot-x-setup)
@@ -1449,8 +1453,17 @@
 (use-package cape
   :bind ("C-c p" . cape-prefix-map)
   :init
-  (add-hook 'completion-at-point-functions #'cape-file))
+  ;;(add-hook 'completion-at-point-functions #'cape-file)
+  (add-hook 'completion-at-point-functions #'cape-dabbrev)
+  (add-hook 'completion-at-point-functions #'cape-file)
+  (add-hook 'completion-at-point-functions #'cape-elisp-block)
+  )
 
+(setq completion-at-point-functions
+      (list
+       (cape-company-to-capf
+        (apply-partially #'company--multi-backend-adapter
+                         '(company-dabbrev company-elisp)))))
 (use-package vertico
   :custom
   (vertico-count 20)
@@ -1844,20 +1857,119 @@
   (writegood-duplicates-turn-on)
   (add-hook 'text-mode-hook 'writegood-mode))
 
+;;;letx-ls eglot
+;; requires openjdk11 or java
+;; doesn't support ext files
+;; (use-package eglot-ltex
+;;   :unless (string-match "-[Mm]icrosoft" operating-system-release) ; only in linux
+;;   ;;:ensure
+;;   :commands start-eglot-ltex
+;;   :init
+;;   ;; apparently the newer version does not work
+;;   ;; https://github.com/valentjn/ltex-ls/issues/262
+;;   (setq eglot-languagetool-server-path "/etc/profiles/per-user/xameer/bin/ltex-ls/etc/profiles/per-user/xameer/bin/ltex-ls")
+
+;;   (defun start-eglot-ltex ()
+;;     (interactive)
+;;     (require 'eglot-ltex)
+;;     ;; (setq-local eglot-stay-out-of '(eldoc))  ; in org-mode, standard eldoc behavior (for src blocks heading)
+;;     ;; automatic set a dir locals to org-mode
+;;     (call-interactively #'eglot)
+;;     ;; set custom CAPE functions
+;;     ;; (setq-local completion-at-point-functions
+;;     ;;             `(cape-file
+;;     ;;               cape-dabbrev
+;;     ;;               eglot-completion-at-point
+;;     ;;               pcomplete-completions-at-point
+;;     ;;               cape-ispell))
+;;          )
+
+;; (dir-locals-set-class-variables
+;;    'ltex-config
+;;    '((nil                               ; all modes
+;;       . ((eglot-workspace-configuration
+;;           . (:ltex . (:disabledRules (:en-US ["MORFOLOGIK_RULE_EN_US"])))))))))
+;; ends;;
+
+
 (use-package markdown-mode
   :init
   (add-hook #'markdown-mode-hook 'eglot-ensure)
+  :mode (("README\\.md\\'" . gfm-mode)
+         ("\\.md\\'" . markdown-mode)
+         ("\\.markdown\\'" . markdown-mode))
   :hook (markdown-mode . lsp)
+  (markdown-mode . nb/markdown-unhighlight)
   :config
   (require 'lsp-marksman)
   (add-to-list 'eglot-server-programs
-               '( text -mode . ( "harper-ls"  "-s" )))
+               '( markdown-mode . ( "harper-ls"  "-s" )))
+
+  (add-to-list 'auto-mode-alist '("\\.text\\'" . markdown-mode))
+  (add-to-list 'auto-mode-alist '("\\.markdown\\'" . markdown-mode))
+  (add-to-list 'auto-mode-alist '("\\.md\\'" . markdown-mode))
+  ;;(setq markdown-fontify-code-blocks-natively t)
+  (defvar nb/current-line '(0 . 0)
+    "(start . end) of current line in current buffer")
+  (make-variable-buffer-local 'nb/current-line)
+  (defun nb/unhide-current-line (limit)
+    "Font-lock function"
+    (let ((start (max (point) (car nb/current-line)))
+          (end (min limit (cdr nb/current-line))))
+      (when (< start end)
+        (remove-text-properties start end
+                                '(invisible t display "" composition ""))
+        (goto-char limit)
+        t)))
+
+  (defun nb/refontify-on-linemove ()
+    "Post-command-hook"
+    (let* ((start (line-beginning-position))
+           (end (line-beginning-position 2))
+           (needs-update (not (equal start (car nb/current-line)))))
+      (setq nb/current-line (cons start end))
+      (when needs-update
+        (font-lock-fontify-block 3))))
   ;; logger error
   ;;'(text-mode . ("ltex-ls"))
 
+  (defun nb/markdown-unhighlight ()
+    "Enable markdown concealling"
+    (interactive)
+    (markdown-toggle-markup-hiding 'toggle)
+    (font-lock-add-keywords nil '((nb/unhide-current-line)) t)
+    (add-hook 'post-command-hook #'nb/refontify-on-linemove nil t))
+  :custom-face
+  (markdown-header-delimiter-face ((t (:foreground "#616161" :height 0.9))))
+  (markdown-header-face-1 ((t (:height 1.6  :foreground "#A3BE8C" :weight extra-bold :inherit markdown-header-face))))
+  (markdown-header-face-2 ((t (:height 1.4  :foreground "#EBCB8B" :weight extra-bold :inherit markdown-header-face))))
+  (markdown-header-face-3 ((t (:height 1.2  :foreground "#D08770" :weight extra-bold :inherit markdown-header-face))))
+  (markdown-header-face-4 ((t (:height 1.15 :foreground "#BF616A" :weight bold :inherit markdown-header-face))))
+  (markdown-header-face-5 ((t (:height 1.1  :foreground "#b48ead" :weight bold :inherit markdown-header-face))))
+  (markdown-header-face-6 ((t (:height 1.05 :foreground "#5e81ac" :weight semi-bold :inherit markdown-header-face))))
+  :hook
+  (markdown-mode . abbrev-mode)
   :bind (:map markdown-mode-map
               ("M-p" . 'backward-paragraph)
               ("M-n" . 'forward-paragraph)))
+
+;; (add-hook 'text-mode-hook 'turn-on-auto-fill)
+;; (setq-default fill-column 80)
+;; (setq colon-double-space nil
+;;       adaptive-fill-mode t)
+
+(use-package text-mode
+  :ensure nil
+  :mode "\\`\\(README\\|CHANGELOG\\|COPYING\\|LICENSE\\)\\'"
+  :hook
+  ((text-mode . turn-on-auto-fill)
+   (prog-mode . (lambda () (setq-local sentence-end-double-space t))))
+  :config
+  (setq sentence-end-double-space nil)
+  (setq sentence-end-without-period nil)
+  (setq colon-double-space nil)
+  (setq use-hard-newlines nil)
+  (setq adaptive-fill-mode t))
 
 ;; (use-package purescript-mode
 ;;   :config
@@ -2129,6 +2241,7 @@
 (require 'my-tailmacs)
 (require 'ya-org-capture)
 (require 'bannedit)
+;;(require 'eglot-ltex)
 ;;(require 'blog)
 ;;uncomment on debug
 ;;(require 'my-dired)

@@ -22,7 +22,22 @@ in {
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
+    # hasura
+    hasura-cli
+    # broken
+    #hasura-graphql-engine
+    # end of section
+    #ltex-ls
+    #jdk23_headless
+    harper
+    git-filter-repo
+    # gnumake
+    # pandoc
+    # texlive.combine
+    # { inherit (texlive) scheme-context; }
     ripgrep
+    goreleaser
+    coreutils-prefixed
     buildpack
     nixpkgs-fmt
     markdownlint-cli2
@@ -121,7 +136,23 @@ in {
     };
 
   };
+  programs.afew = {
+    enable = true;
+    extraConfig = ''
+      [SpamFilter]
+      [KillThreadsFilter]
+      [ListMailsFilter]
+      [ArchiveSentMailsFilter]
+      [FolderNameFilter]
+      maildir_separator = /
 
+      [MailMover]
+      folders = gmail/Inbox
+      rename = true
+
+      gmail/Inbox = 'NOT tag:Inbox':"gmail/[Gmail]/All Mail"
+    '';
+  };
   # eo essentials
   accounts.email = {
     # FIXME problmes with sendemail
@@ -156,6 +187,7 @@ in {
     #     showSignature = "append";
     #   };
     # };
+
     accounts.gmail = {
       address = "jasitis@gmail.com";
       gpg = {
@@ -200,11 +232,21 @@ in {
       userName = "jasitis";
     };
   };
-
+  services.mbsync.postExec = "${pkgs.notmuch}/bin/notmuch new";
   programs.notmuch = {
     enable = true;
-    hooks = { preNew = "mbsync --all"; };
+    new.tags = [ "new" ];
+    hooks.preNew = "mbsync --all";
+    hooks.postNew = ''
+      ${pkgs.afew}/bin/afew --tag --new
+      ${pkgs.afew}/bin/afew --move-mails
+    '';
   };
+
+  # programs.notmuch = {
+  #   enable = true;
+  #   hooks = {preNew = "mbsync --all";  };
+  # };
   programs.thefuck = {
     enable = true;
     enableInstantMode = true;

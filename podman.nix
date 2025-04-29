@@ -1,8 +1,12 @@
 { config, pkgs, lib, ... }: {
   # Enable container support
   virtualisation = {
+    docker.enable = true;
     podman = {
-      enable = true; # Needed to populate /run/user/1000/podman/podman.sock
+      enable = true;
+      dockerCompat = false;
+      dockerSocket.enable = false;
+      defaultNetwork.settings.dns_enabled = true;
     };
   };
 
@@ -19,6 +23,8 @@
     podman-compose
     slirp4netns
     fuse-overlayfs
+    docker-compose
+    podman-tui
   ];
 
   # Allow non-root containers to access lower port numbers

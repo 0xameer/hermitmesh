@@ -15,8 +15,8 @@ in {
     programs = {
       bash.shellAliases = aliases;
       zsh.shellAliases = aliases;
-      fish.shellAliases = aliases;
-      powershell.shellAliases = aliases;
+      #fish.shellAliases = aliases;
+      #powershell.shellAliases = aliases;
       # eza.enableAliases adds aliases to nushell which is unwanted
       nushell.shellAliases = aliases // {
         ls = lib.mkForce "ls";
