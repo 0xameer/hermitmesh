@@ -7,6 +7,11 @@
     enable = true;
     autoPrune.enable = true;
     dockerCompat = true;
+    defaultNetwork.settings = { dns_enabled = true; };
+    dockerSocket.enable = true;
+    extraPackages = [
+      #
+    ];
   };
 
   # Enable container name DNS for all Podman networks.
@@ -68,7 +73,7 @@
     enable = true;
     #package = pkgs.postgresql_15;
     enableTCPIP = true;
-    ensureDatabases = [ "example" ];
+    ensureDatabases = [ "data_db" ];
     # first create certfile server.crt
     settings = { ssl = false; };
     #default
@@ -90,7 +95,7 @@
       host all       all     ::1/128        trust
     '';
     initialScript = pkgs.writeText "backend-initScript" ''
-      CREATE ROLE nixcloud WITH LOGIN PASSWORD 'nixcloud' CREATEDB;
+      CREATE ROLE nixcloud WITH LOGIN PASSWORD 'data_password' CREATEDB;
       CREATE DATABASE nixcloud;
       GRANT ALL PRIVILEGES ON DATABASE nixcloud TO nixcloud;
     '';
