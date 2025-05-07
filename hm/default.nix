@@ -8,6 +8,7 @@
     ./zsh.nix
     ./fzf.nix
     ./kitty.nix
-
+    #./postgresql.nix
+    #./podman-workaround.nix
   ];
 }

@@ -6,7 +6,8 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs = inputs@{ self, nixpkgs, nixos-cli, impermanence, home-manager, nur
+  outputs = inputs@{ self, nixpkgs, nixos-cli, nix2container, ddnPkg
+    , process-compose-flake, services-flake, impermanence, home-manager, nur
     , fenix, emacs-overlay, pre-commit-hooks, nixgl, rycee-nurpkgs
     , nixpkgs-unstable, devshell, devenv, ... }:
     let
@@ -23,6 +24,19 @@
         nur.overlays.default
         nixgl.overlay
       ];
+      servicesMod =
+        (import process-compose-flake.lib { inherit pkgs; }).evalModules {
+          modules = [
+            services-flake.processComposeModules.default
+            {
+              services.ollama."ollama1" = {
+                enable = true;
+                acceleration = "rocm";
+              };
+            }
+          ];
+        };
+      ddn = ddnPkg.packages.${system}.default;
       nixpkgsFor = forAllSystems (system:
         import nixpkgs {
           inherit system;
@@ -34,9 +48,32 @@
         inherit system;
         config.allowUnfree = true;
       };
+      nix2containerPkgs = nix2container.packages.x86_64-linux;
+      ubuntu = nix2containerPkgs.nix2container.pullImage {
+        imageName = "ubuntu";
+        imageDigest =
+          "sha256:83f0c2a8d6f266d687d55b5cb1cb2201148eb7ac449e4202d9646b9083f1cee0";
+        sha256 = "sha256-REVWq8ROIm3GrRWXcNJqFkCLVKbVXKxuTAMgn7bqscQ=";
+        arch = "x86_64";
+      };
     in {
       # a lot of inline code , need be modularised later
       # \u276f nix run -L .\#checks.x86_64-linux.test.driverInteractive
+      # later
+      # nixosModules.site = { config, lib, ... }: {
+      #   options = {
+      #     blog.services.blogsite.enable =
+      #       lib.mkEnableOption "enable blog's site";
+      #     blog.services.blogsite.domain = lib.mkOption {
+      #       type = lib.types.str;
+      #       default = "devblog.com";
+      #     };
+      #     blog.services.blogsite.port = lib.mkOption {
+      #       type = lib.types.port;
+      #       default = 3000;
+      #     };
+      #   };
+      # };
 
       checks.${system}.test = pkgs.testers.runNixOSTest {
         name = "test";
@@ -110,8 +147,11 @@
         # HOST
         thinkpad = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
-          specialArgs = { inherit inputs system unstable rycee-nurpkgs; };
+          specialArgs = {
+            inherit inputs system unstable rycee-nurpkgs nix2container;
+          };
           modules = [
+
             ./configuration.nix
             nixos-cli.nixosModules.nixos-cli
             {
@@ -143,6 +183,17 @@
         linuxVM = self.nixosConfigurations.linuxVM.config.system.build.vm;
         # tests that involve interacting with the NixOS system itself
         #test = pkgs.testers.runNixOSTest ./vm.nix;
+        amuse = nix2containerPkgs.nix2container.buildImage {
+          name = "amuse";
+          fromImage = ubuntu;
+          copyToRoot = pkgs.buildEnv {
+            name = "amusing-layer";
+            paths = [ pkgs.gnumake ];
+            pathsToLink = [ "/bin" ];
+          };
+        };
+
+        default = servicesMod.config.outputs.package;
         ci = self.devShells.${system}.default.ci;
         devenv-up = self.devShells.${system}.default.config.procfileScript;
         devenv-test = self.devShells.${system}.default.config.test;
@@ -280,11 +331,15 @@
     };
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-24.11";
+    process-compose-flake.url = "github:Platonic-Systems/process-compose-flake";
+    services-flake.url = "github:juspay/services-flake";
     fenix = {
       url = "github:nix-community/fenix";
       inputs = { nixpkgs.follows = "nixpkgs"; };
     };
-
+    compose2nix.url = "github:aksiksi/compose2nix";
+    compose2nix.inputs.nixpkgs.follows = "nixpkgs";
+    ddnPkg.url = "github:hasura/ddn-cli-nix";
     # home-manager, used for managing user configuration
     impermanence.url = "github:nix-community/impermanence";
     nix-inspect.url = "github:bluskript/nix-inspect";
@@ -317,6 +372,7 @@
       url = "github:numtide/devshell";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nix2container.url = "github:nlewo/nix2container";
     devenv = {
       url = "github:cachix/devenv";
       inputs.nixpkgs.follows = "nixpkgs";

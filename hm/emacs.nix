@@ -9,6 +9,7 @@ let
     in pkgs.writeTextFile {
       name = "custom-runtime-env.el";
       text = ''
+        (setq insert-directory-program "${pkgs.coreutils-prefixed}/bin/gls")
         (setenv "PATH" (concat (getenv "NIX_PATH")
                                "${pkgs.pandoc}/bin:${pkgs.nixpkgs-fmt}/bin:${pkgs.jdk23_headless}/bin/java:${pkgs.bibtex2html}/bin"))
 

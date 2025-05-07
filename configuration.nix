@@ -4,10 +4,7 @@
   imports = [
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
-    #./tailscale.nix
-    #./podman.nix
-    ./test.nix
-    #<nixos/nixos/modules/virtualisation/virtualbox-image.nix>
+    ./sys/docker-compose.nix
   ];
 
   # Bootloader.
@@ -86,11 +83,11 @@
     alsa.support32Bit = true;
     pulse.enable = true;
   };
-
+  #users.groups.docker.members = [ "xameer" ];
   users.users.xameer = {
     isNormalUser = true;
     description = "xameer";
-    extraGroups = [ "networkmanager" "wheel" "video" "libvirtd" ];
+    extraGroups = [ "networkmanager" "wheel" "video" "docker" ];
     packages = with pkgs;
       [
         firefox
@@ -128,8 +125,12 @@
     (aspellWithDicts (ps: with ps; [ cs en ]))
     unstable.enchant
     nixfmt
+    nix-prefetch-docker
+    skopeo
     pass
     wander
+    docker-compose
+    inputs.ddnPkg.packages.${system}.default
     #it-nomad
     #nputs.nix-inspect.packages.${system}.default
     zsh-you-should-use
@@ -140,7 +141,19 @@
     gcc
     python311Packages.setuptools
     direnv
+    inputs.compose2nix.packages.x86_64-linux.default
   ];
+  programs.extra-container.enable = true;
+  programs.nix-ld.enable = true;
+
+  programs.nix-ld.libraries = with pkgs;
+    [
+
+      # Add any missing dynamic libraries for unpackaged programs
+
+      # here, NOT in environment.systemPackages
+
+    ];
   programs.mosh = {
     enable = true;
     openFirewall = true;
@@ -154,11 +167,69 @@
   # started in user sessions.
   # programs.mtr.enable = true;
 
-  # List services that you want to enable:
-
   # Basic #
   # env | grep SSH.
   #  xprop _NET_WM_PID | sed 's/_NET_WM_PID(CARDINAL) = //'
+
+  environment.etc."containers/registries.conf".text = lib.mkDefault ''
+    [registries.search]
+    registries = ['docker.io']
+  '';
+  virtualisation.containers.enable = true;
+  virtualisation = {
+    podman = {
+      enable = true;
+      # Create a `docker` alias for podman, to use it as a drop-in replacement
+      #dockerCompat = true;
+      # Required for containers under podman-compose to be able to talk to each other.
+      defaultNetwork.settings.dns_enabled = true;
+    };
+  };
+
+  users.users.qluser = {
+    isNormalUser = true;
+    extraGroups = [ "podman" ];
+  };
+  users.groups.docker.members = [ "qluser" "xameer" ];
+
+  # services.postgresql = {
+  #   enable = true;
+  #   #package = pkgs.postgresql_15;
+  #   enableTCPIP = true;
+  #   ensureDatabases = [ "example" ];
+  #   # first create certfile server.crt
+  #   settings = { ssl = false; };
+  #   #default
+  #   # port = 5432;
+  #   identMap = ''
+  #     # ArbitraryMapName systemUser DBUser
+  #        superuser_map      root      postgres
+  #        superuser_map      postgres  postgres
+  #        # Let other names login as themselves
+  #        superuser_map      /^(.*)$   \1
+  #   '';
+  #   authentication = pkgs.lib.mkOverride 10 ''
+  #     #...
+  #     #type database DBuser origin-address auth-method
+  #     local all       all     trust
+  #     # ipv4
+  #     host  all      all     127.0.0.1/32   trust
+  #     # ipv6
+  #     host all       all     ::1/128        trust
+  #   '';
+  #   initialScript = pkgs.writeText "backend-initScript" ''
+  #     CREATE ROLE nixcloud WITH LOGIN PASSWORD 'nixcloud' CREATEDB;
+  #     CREATE DATABASE nixcloud;
+  #     GRANT ALL PRIVILEGES ON DATABASE nixcloud TO nixcloud;
+  #   '';
+  # };
+
+  system.activationScripts = {
+    postgresqlMkdir = {
+      text = "mkdir -p /run/postgresql && chmod o+w /run/postgresql";
+      deps = [ ];
+    };
+  };
   services.openssh.enable = true;
   programs.git.enable = true;
   services.emacs.enable = true;

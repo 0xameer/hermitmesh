@@ -56,6 +56,7 @@
 
 ;; Produce backtraces when errors occur: can be helpful to diagnose startup issues
 (setq debug-on-error t)
+;;(setq dired-use-ls-dired nil)
 
 (setq my/org-agenda-directory "~/org/gtd/")
 ;;(setq wg-session-file "~/.emacs.d/.emacs_workgroups")

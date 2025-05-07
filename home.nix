@@ -4,6 +4,7 @@ let
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
 
 in {
+
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
   imports = [ ./hm ];
@@ -12,6 +13,14 @@ in {
     EDITOR = "${pkgs.emacs-nox} -nw -a \\ \\";
     GIT_EDITOR = EDITOR;
     VISUAL = "${pkgs.emacs-nox} -cna \\ \\";
+    # POSTGRES_USER = "postgres";
+    # POSTGRES_PASSWORD = "postgres";
+    # POSTGRES_HOST = "localhost";
+    # POSTGRES_PORT = 5432;
+    # PGUSER = POSTGRES_USER;
+    # PGPASSWORD = POSTGRES_PASSWORD;
+    # PGHOST = POSTGRES_HOST;
+    # PGPORT = POSTGRES_PORT;
   };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
@@ -22,7 +31,12 @@ in {
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
+    process-compose
     # hasura
+
+    schemamap
+    nixos-firewall-tool
+    #postgresql
     hasura-cli
     # broken
     #hasura-graphql-engine
