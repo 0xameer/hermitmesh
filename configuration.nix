@@ -84,10 +84,32 @@
     pulse.enable = true;
   };
   #users.groups.docker.members = [ "xameer" ];
+  users.groups.podman = {
+    gid = 10;
+    members = [ "xameer" ];
+  };
+  # users = {
+  #   groups.podman = { gid = 31000; };
+  #   users.podman = {
+  #     uid = 31000;
+  #     linger = false;
+  #     group = "podman";
+  #     home = "/home/podman";
+  #     createHome = true;
+  #     subUidRanges = [{
+  #       count = 65536;
+  #       startUid = 615536;
+  #     }];
+  #     subGidRanges = [{
+  #       count = 65536;
+  #       startGid = 615536;
+  #     }];
+  #   };
+  # };
   users.users.xameer = {
     isNormalUser = true;
     description = "xameer";
-    extraGroups = [ "networkmanager" "wheel" "video" "docker" ];
+    extraGroups = [ "networkmanager" "wheel" "video" "docker" "podman" ];
     packages = with pkgs;
       [
         firefox
@@ -139,6 +161,7 @@
     python311Full
     pipx
     gcc
+    sqlite
     python311Packages.setuptools
     direnv
     inputs.compose2nix.packages.x86_64-linux.default
@@ -185,44 +208,6 @@
       defaultNetwork.settings.dns_enabled = true;
     };
   };
-
-  users.users.qluser = {
-    isNormalUser = true;
-    extraGroups = [ "podman" ];
-  };
-  users.groups.docker.members = [ "qluser" "xameer" ];
-
-  # services.postgresql = {
-  #   enable = true;
-  #   #package = pkgs.postgresql_15;
-  #   enableTCPIP = true;
-  #   ensureDatabases = [ "example" ];
-  #   # first create certfile server.crt
-  #   settings = { ssl = false; };
-  #   #default
-  #   # port = 5432;
-  #   identMap = ''
-  #     # ArbitraryMapName systemUser DBUser
-  #        superuser_map      root      postgres
-  #        superuser_map      postgres  postgres
-  #        # Let other names login as themselves
-  #        superuser_map      /^(.*)$   \1
-  #   '';
-  #   authentication = pkgs.lib.mkOverride 10 ''
-  #     #...
-  #     #type database DBuser origin-address auth-method
-  #     local all       all     trust
-  #     # ipv4
-  #     host  all      all     127.0.0.1/32   trust
-  #     # ipv6
-  #     host all       all     ::1/128        trust
-  #   '';
-  #   initialScript = pkgs.writeText "backend-initScript" ''
-  #     CREATE ROLE nixcloud WITH LOGIN PASSWORD 'nixcloud' CREATEDB;
-  #     CREATE DATABASE nixcloud;
-  #     GRANT ALL PRIVILEGES ON DATABASE nixcloud TO nixcloud;
-  #   '';
-  # };
 
   system.activationScripts = {
     postgresqlMkdir = {
