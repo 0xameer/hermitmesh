@@ -6,6 +6,7 @@
     ./git.nix
     ./tmux.nix
     ./zsh.nix
+    ./eza.nix
     ./fzf.nix
     ./kitty.nix
     #./postgresql.nix

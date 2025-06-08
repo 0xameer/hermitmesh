@@ -16,9 +16,9 @@
       # keychain plugin
       plugins = [
         "tmux"
-        "docker"
+        # "docker"
         "git-prompt"
-        "docker-compose"
+        #"docker-compose"
         "git"
         "sudo"
         "git-extras"

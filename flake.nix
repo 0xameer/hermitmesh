@@ -6,13 +6,48 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs = inputs@{ self, nixpkgs, nixos-cli, nix2container, ddnPkg
-    , process-compose-flake, services-flake, impermanence, home-manager, nur
-    , fenix, emacs-overlay, pre-commit-hooks, nixgl, rycee-nurpkgs
-    , nixpkgs-unstable, devshell, devenv, ... }:
+  outputs =
+    inputs@{ self
+    , nixpkgs
+    , nixos-cli
+    , nix2container
+    , ddnPkg
+      #    , comin
+    , init-freedom
+    , process-compose-flake
+    , services-flake
+    , impermanence
+    , home-manager
+    , nur
+    , fenix
+    , emacs-overlay
+    , pre-commit-hooks
+    , nixgl
+    , rycee-nurpkgs
+    , nixpkgs-unstable
+    , devshell
+    , devenv
+    , nixarr
+    , ...
+    }:
     let
       system = "x86_64-linux";
+      inherit (nixpkgs.lib) genAttrs replaceStrings;
+      inherit (nixpkgs.lib.filesystem)
+        packagesFromDirectoryRecursive listFilesRecursive;
+      # forAllSystems = function:
+      #   genAttrs [ "x86_64-linux" ]
+      #     (system: function nixpkgs.legacyPackages.${system});
+
       forAllSystems = nixpkgs.lib.genAttrs nixpkgs.lib.platforms.unix;
+      configArgs = {
+        inherit inputs;
+        nix-config = self;
+        pkgs-stable = inputs.nixpkgs-stable.legacyPackages.${system};
+      };
+
+      nameOf = path:
+        replaceStrings [ ".nix" ] [ "" ] (baseNameOf (toString path));
       unstable = import nixpkgs-unstable { inherit system; };
       overlays = [
         #Not a priroty at this stage
@@ -56,7 +91,8 @@
         sha256 = "sha256-REVWq8ROIm3GrRWXcNJqFkCLVKbVXKxuTAMgn7bqscQ=";
         arch = "x86_64";
       };
-    in {
+    in
+    {
       # a lot of inline code , need be modularised later
       # \u276f nix run -L .\#checks.x86_64-linux.test.driverInteractive
       # later
@@ -153,6 +189,20 @@
           modules = [
 
             ./configuration.nix
+            init-freedom.nixosModules.s6-init
+            (import ./overlays)
+            # comin.nixosModules.comin
+            # ({ ... }: {
+            #   services.comin = {
+            #     enable = true;
+            #     remotes = [{
+            #       name = "origin";
+            #       url = "https://gitlab.com/your/infra.git";
+            #       branches.main.name = "main";
+            #     }];
+            #   };
+            # })
+            #nixarr.nixosModules.default
             nixos-cli.nixosModules.nixos-cli
             {
               services.nixos-cli = {
@@ -206,7 +256,8 @@
             # why just one?
             cargo
           ];
-        in {
+        in
+        {
           # also for buildbox and nanlibs on riscv
           # copy-over-ssh = rec {
           #   name = "copy-over-ssh";
@@ -250,6 +301,7 @@
 
             ];
           };
+
           # devenv hooks for emacs
           rsShell = devenv.lib.mkShell {
             inherit inputs pkgs;
@@ -316,6 +368,15 @@
           default = devenv.lib.mkShell {
             inherit inputs pkgs;
             modules = [{
+              services.clickhouse = {
+                enable = true;
+                config = ''
+                  http_port: 9000
+                  listen_host: 127.0.0.1
+                '';
+              };
+
+              languages.nix.enable = true;
               pre-commit.hooks = {
                 treefmt.enable = false;
                 nixfmt-classic.enable = true;
@@ -333,6 +394,18 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-24.11";
     process-compose-flake.url = "github:Platonic-Systems/process-compose-flake";
     services-flake.url = "github:juspay/services-flake";
+    init-freedom.url = "github:m-bdf/nixos-init-freedom";
+    #nixpkgs-iproute2-ifd.url = "github:nixos/nixpkgs/pull/242453/head";
+    nixarr = {
+      url = "github:rasmus-kirk/nixarr";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    vpn-confinement.url = "github:Maroka-chan/VPN-Confinement";
+    # comin = {
+    #   url = "github:nlewo/comin";
+    #   inputs.nixpkgs.follows = "nixpkgs";
+    # };
     fenix = {
       url = "github:nix-community/fenix";
       inputs = { nixpkgs.follows = "nixpkgs"; };

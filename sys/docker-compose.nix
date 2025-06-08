@@ -6,19 +6,16 @@
   virtualisation.podman = {
     enable = true;
     autoPrune.enable = true;
-    dockerCompat = true;
-    defaultNetwork.settings = { dns_enabled = true; };
-    dockerSocket.enable = true;
-    extraPackages = [
-      #
-    ];
+    #dockerCompat = true;
   };
 
   # Enable container name DNS for all Podman networks.
-  networking.firewall.interfaces = let
-    matchAll =
-      if !config.networking.nftables.enable then "podman+" else "podman*";
-  in { "${matchAll}".allowedUDPPorts = [ 53 ]; };
+  networking.firewall.interfaces =
+    let
+      matchAll =
+        if !config.networking.nftables.enable then "podman+" else "podman*";
+    in
+    { "${matchAll}".allowedUDPPorts = [ 53 ]; };
 
   virtualisation.oci-containers.backend = "podman";
 
@@ -52,6 +49,10 @@
   virtualisation.oci-containers.containers."hasura-hraphql-graphql-engine" = {
     image = "hasura/graphql-engine";
     environment = {
+      "HASURA_GRAPHQL_MIGRATIONS_DIR" = "/custom-path-for-migrations";
+      "HASURA_GRAPHQL_METADATA_DIR" = "/custom-path-for-metadata";
+      "HASURA_GRAPHQL_ADMIN_SECRET" =
+        "KIkWdhNukfsTDLOih9WINE4P1JF9RCdDUeLOc9wXyNP0wYRhyDbJ7F5kXYSUxZo9";
       "HASURA_GRAPHQL_DEV_MODE" = "true";
       "HASURA_GRAPHQL_ENABLED_LOG_TYPES" =
         "startup, http-log, webhook-log, websocket-log, query-log";
@@ -66,39 +67,6 @@
     log-driver = "journald";
     extraOptions =
       [ "--network-alias=graphql-engine" "--network=hasura-hraphql_default" ];
-  };
-  # postgres
-
-  services.postgresql = {
-    enable = true;
-    #package = pkgs.postgresql_15;
-    enableTCPIP = true;
-    ensureDatabases = [ "data_db" ];
-    # first create certfile server.crt
-    settings = { ssl = false; };
-    #default
-    # port = 5432;
-    identMap = ''
-      # ArbitraryMapName systemUser DBUser
-         superuser_map      root      postgres
-         superuser_map      postgres  postgres
-         # Let other names login as themselves
-         superuser_map      /^(.*)$   \1
-    '';
-    authentication = pkgs.lib.mkOverride 10 ''
-      #...
-      #type database DBuser origin-address auth-method
-      local all       all     trust
-      # ipv4
-      host  all      all     127.0.0.1/32   trust
-      # ipv6
-      host all       all     ::1/128        trust
-    '';
-    initialScript = pkgs.writeText "backend-initScript" ''
-      CREATE ROLE nixcloud WITH LOGIN PASSWORD 'data_password' CREATEDB;
-      CREATE DATABASE nixcloud;
-      GRANT ALL PRIVILEGES ON DATABASE nixcloud TO nixcloud;
-    '';
   };
   systemd.services."podman-hasura-hraphql-graphql-engine" = {
     serviceConfig = { Restart = lib.mkOverride 90 "always"; };
@@ -147,6 +115,19 @@
     partOf = [ "podman-compose-hasura-hraphql-root.target" ];
     wantedBy = [ "podman-compose-hasura-hraphql-root.target" ];
   };
+  # systemd.services."podman-network-hasura-hraphql_default" = {
+  #   path = [ pkgs.podman ];
+  #   serviceConfig = {
+  #     Type = "oneshot";
+  #     RemainAfterExit = true;
+  #     ExecStop = "podman network rm -f hasura-hraphql_default";
+  #   };
+  #   script = ''
+  #     podman network inspect hasura-hraphql_default || podman network create hasura-hraphql_default --driver=bridge
+  #   '';
+  #   partOf = [ "podman-compose-hasura-hraphql-root.target" ];
+  #   wantedBy = [ "podman-compose-hasura-hraphql-root.target" ];
+  # };
 
   # Volumes
   systemd.services."podman-volume-hasura-hraphql_db_data" = {

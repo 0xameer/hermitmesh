@@ -1,9 +1,10 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, callPackage, ... }:
 let
   name = [ "xameer" "carnotweat" ];
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
 
-in {
+in
+{
 
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
@@ -31,13 +32,21 @@ in {
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
+    connect
+    certbot
+    libgen-cli
     process-compose
-    # hasura
-
+    hasura-cli
+    gotrue
+    #gotrue-supabase
+    firebase-tools
+    rover
+    # although it shoud be available with devenv profile
+    pylint
     schemamap
     nixos-firewall-tool
     #postgresql
-    hasura-cli
+    ngrok
     # broken
     #hasura-graphql-engine
     # end of section

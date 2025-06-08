@@ -10,12 +10,12 @@ let
     lta = "eza -Ta";
     llta = "eza -lTago";
   };
-in {
+in
+{
   config = lib.mkIf cfg.enable {
     programs = {
       bash.shellAliases = aliases;
       zsh.shellAliases = aliases;
-      #fish.shellAliases = aliases;
       #powershell.shellAliases = aliases;
       # eza.enableAliases adds aliases to nushell which is unwanted
       nushell.shellAliases = aliases // {

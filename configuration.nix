@@ -1,10 +1,12 @@
-{ inputs, unstable, lib, config, pkgs, ... }:
+{ inputs, unstable, lib, config, pkgs, callPackage, ... }:
 
 {
   imports = [
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
     ./sys/docker-compose.nix
+    ./sys/postgres.nix
+    ./sys/syncthing.nix
   ];
 
   # Bootloader.
@@ -41,7 +43,7 @@
   networking.wireless = { enable = false; };
 
   networking.networkmanager.enable = true;
-
+  #networking.nameservers = [ "8.8.8.8" "9.9.9.9" ];
   time.timeZone = "Asia/Kolkata";
 
   i18n.defaultLocale = "en_IN";
@@ -73,8 +75,6 @@
     xkbVariant = "";
   };
 
-  #services.printing.enable = true;
-
   hardware.pulseaudio.enable = false;
   security.rtkit.enable = true;
   services.pipewire = {
@@ -83,7 +83,7 @@
     alsa.support32Bit = true;
     pulse.enable = true;
   };
-  #users.groups.docker.members = [ "xameer" ];
+  users.groups.docker.members = [ "xameer" ];
   users.groups.podman = {
     gid = 10;
     members = [ "xameer" ];
@@ -106,8 +106,10 @@
   #     }];
   #   };
   # };
+  users.defaultUserShell = pkgs.zsh;
   users.users.xameer = {
     isNormalUser = true;
+    shell = pkgs.zsh;
     description = "xameer";
     extraGroups = [ "networkmanager" "wheel" "video" "docker" "podman" ];
     packages = with pkgs;
@@ -120,13 +122,15 @@
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
-  environment.shellInit = let
-    allDicts = pkgs.buildEnv {
-      name = "all-dictionaries";
-      paths = builtins.attrValues pkgs.aspellDicts;
-      pathsToLink = [ "/lib" ];
-    };
-  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+  environment.shellInit =
+    let
+      allDicts = pkgs.buildEnv {
+        name = "all-dictionaries";
+        paths = builtins.attrValues pkgs.aspellDicts;
+        pathsToLink = [ "/lib" ];
+      };
+    in
+    ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
   environment.etc."ssl/certs/mozilla.crt" = {
     source = pkgs.fetchurl {
       url = "http://curl.haxx.se/ca/cacert.pem";
@@ -154,7 +158,15 @@
     docker-compose
     inputs.ddnPkg.packages.${system}.default
     #it-nomad
-    #nputs.nix-inspect.packages.${system}.default
+    #(pkgs.callPackage ./pkgs/cli-ext.nix { })
+    # docker-image-x86_64-linux = pkgs.pkgsCross.x86_64-linux.callPackage ./nix/docker-connector.nix { };
+    #ublish-docker-image = pkgs.callPackage ./scripts/publish-docker-image.nix {
+    #   docker-images = [
+    #     docker-image-aarch64-linux
+    #     docker-image-x86_64-linux
+    #   ];
+    # };
+
     zsh-you-should-use
     pass-wayland
     oath-toolkit
@@ -166,6 +178,8 @@
     direnv
     inputs.compose2nix.packages.x86_64-linux.default
   ];
+  programs.localsend.enable = true;
+  programs.localsend.openFirewall = true;
   programs.extra-container.enable = true;
   programs.nix-ld.enable = true;
 
@@ -199,26 +213,84 @@
     registries = ['docker.io']
   '';
   virtualisation.containers.enable = true;
-  virtualisation = {
-    podman = {
-      enable = true;
-      # Create a `docker` alias for podman, to use it as a drop-in replacement
-      #dockerCompat = true;
-      # Required for containers under podman-compose to be able to talk to each other.
-      defaultNetwork.settings.dns_enabled = true;
-    };
+  virtualisation.docker = {
+    enable = true;
+    # daemon.settings = {
+    #   fixed-cidr-v6 = "fd00::/80";
+    #   ipv6 = true;
+    # };
   };
-
+  # virtualisation.docker.rootless = {
+  #   enable = true;
+  #   package = pkgs.docker_26;
+  #   setSocketVariable = true;
+  # };
   system.activationScripts = {
     postgresqlMkdir = {
       text = "mkdir -p /run/postgresql && chmod o+w /run/postgresql";
       deps = [ ];
     };
   };
-  services.openssh.enable = true;
+  # port binding
+  # (elemAt config.services.sftpgo.settings.httpd.bindings 0).port
+  services.sftpgo.settings.httpd.bindings = [{
+    address = "0.0.0.0";
+    port = 8081;
+  }];
+  # port mapping
+  systemd.network.config.addRouteTablesToIPRoute2 = true;
+  networking.iproute2 = {
+    enable = true;
+    # rttablesExtraConfig = ''
+    #   1 wan_table
+    #   2 vpn_table
+    # '';
+  };
+
+  networking.firewall.interfaces."tailscale0".allowedTCPPorts =
+    config.services.openssh.ports;
+  services.avahi = { enable = false; };
+  #services.s6-init.enable = true;
+  services.openssh = {
+    enable = true;
+    allowSFTP = true;
+    extraConfig = ''
+      Match Group sftponly
+        ChrootDirectory /home/%u
+        ForceCommand internal-sftp
+        AllowTcpForwarding no
+    '';
+    # tcp keep alive is not allowed
+    #virtualisation.forwardPorts = [{ from = "host"; host.port = 2222; guest.port = 22; }];
+  };
+  # networking.firewall.extraCommands = "iptables -t nat -A POSTROUTING -d <destination_ip> -p tcp -m tcp --dport <destination_port> -j MASQUERADE";
+  # networking = {
+  #   firewall.extraCommands =
+  #     "iptables -t nat -A POSTROUTING -d 192.168.171.5 -p udp -m udp --dport 1194 -j MASQUERADE";
+  #   nat.forwardPorts = [{
+  #     proto = "udp";
+  #     sourcePort = 11194;
+  #     destination = "192.168.171.5:1194";
+  #   }];
+  # };
+  #   networking.nat = {
+  #   enable = true;
+  #   internalIPs = [ "192.168.2.0/24" "192.168.3.0/24" "192.168.4.0/24" ];
+  #   internalInterfaces = [ "enp2s0" "enp3s0" "enp4s0" ];
+  #   externalInterface = "eth0";
+  #   forwardPorts = [
+  #     { destination = "127.0.0.1"; sourcePort = 5001;}
+  #   ];
+  # };
+  # services.autossh.sessions = [{
+  #   extraArguments = "-N -D8080 socksuser@123.123.123.123";
+  #   name = "sshproxy";
+  #   user = "socksuser";
+  # }];
+
   programs.git.enable = true;
   services.emacs.enable = true;
-  #services.tailscale.enable = true;
+
   programs.gnupg.agent = {
     enable = true;
     pinentryPackage = pkgs.pinentry-gnome3;
