@@ -9,7 +9,12 @@
     ./sys/syncthing.nix
   ];
 
-  # Bootloader.
+  # Bootloader
+  boot.kernel.sysctl = {
+    "net.ipv4.ip_forward" = "1";
+    "net.ipv6.conf.all.forwarding" = "1";
+  };
+
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   nix.extraOptions = ''
@@ -62,7 +67,26 @@
 
   # Enable the X11 windowing system.
   services.xserver.enable = true;
-  services.tailscale.enable = true;
+  #services.tailscale.enable = true;
+  #Add Tailscale to your active programs.
+  #  UDP-GRO-Forwarding
+  services.tailscale = {
+    enable = true;
+    useRoutingFeatures =
+      "both"; # this could be: "none", "client", "server", "both".
+  };
+  # Set Tailscale UDP as they do not stick and I have not figured out how to make ethtool settings stick.
+  services.tailscale.interfaceName =
+    "userspace-networking"; # Tailscale Exit Nodes expect a powerful modern CPU, this could hammer your CPU with enough traffic!
+  services.networkd-dispatcher = {
+    enable = true;
+    rules."50-tailscale" = {
+      onState = [ "routable" ];
+      script = ''
+        "${pkgs.ethtool} NETDEV=$(ip -o route get 8.8.8.8 | cut -f 5 -d " ") | -K enp5s0 rx-udp-gro-forwarding on rx-gro-list off
+      '';
+    };
+  };
 
   # Enable the GNOME Desktop Environment.
   services.xserver.displayManager.gdm.enable = true;
@@ -154,6 +178,8 @@
     nix-prefetch-docker
     skopeo
     pass
+    ethtool
+    networkd-dispatcher
     wander
     docker-compose
     inputs.ddnPkg.packages.${system}.default
@@ -215,6 +241,7 @@
   virtualisation.containers.enable = true;
   virtualisation.docker = {
     enable = true;
+    extraPackages = [ pkgs.openssh ];
     # daemon.settings = {
     #   fixed-cidr-v6 = "fd00::/80";
     #   ipv6 = true;
