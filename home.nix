@@ -3,8 +3,7 @@ let
   name = [ "xameer" "carnotweat" ];
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
 
-in
-{
+in {
 
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
@@ -210,7 +209,7 @@ in
     #     showSignature = "append";
     #   };
     # };
-
+    # add sdf.org ac if needed
     accounts.gmail = {
       address = "jasitis@gmail.com";
       gpg = {

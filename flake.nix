@@ -6,30 +6,10 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs =
-    inputs@{ self
-    , nixpkgs
-    , nixos-cli
-    , nix2container
-    , ddnPkg
-      #    , comin
-    , init-freedom
-    , process-compose-flake
-    , services-flake
-    , impermanence
-    , home-manager
-    , nur
-    , fenix
-    , emacs-overlay
-    , pre-commit-hooks
-    , nixgl
-    , rycee-nurpkgs
-    , nixpkgs-unstable
-    , devshell
-    , devenv
-    , nixarr
-    , ...
-    }:
+  outputs = inputs@{ self, nixpkgs, nixos-cli, impermanence, nix2container
+    , ddnPkg, init-freedom, home-manager, nur, fenix, emacs-overlay
+    , pre-commit-hooks, nixgl, rycee-nurpkgs, nixpkgs-unstable, devshell, devenv
+    , ... }:
     let
       system = "x86_64-linux";
       inherit (nixpkgs.lib) genAttrs replaceStrings;
@@ -59,18 +39,7 @@
         nur.overlays.default
         nixgl.overlay
       ];
-      servicesMod =
-        (import process-compose-flake.lib { inherit pkgs; }).evalModules {
-          modules = [
-            services-flake.processComposeModules.default
-            {
-              services.ollama."ollama1" = {
-                enable = true;
-                acceleration = "rocm";
-              };
-            }
-          ];
-        };
+
       ddn = ddnPkg.packages.${system}.default;
       nixpkgsFor = forAllSystems (system:
         import nixpkgs {
@@ -91,8 +60,7 @@
         sha256 = "sha256-REVWq8ROIm3GrRWXcNJqFkCLVKbVXKxuTAMgn7bqscQ=";
         arch = "x86_64";
       };
-    in
-    {
+    in {
       # a lot of inline code , need be modularised later
       # \u276f nix run -L .\#checks.x86_64-linux.test.driverInteractive
       # later
@@ -191,18 +159,7 @@
             ./configuration.nix
             init-freedom.nixosModules.s6-init
             (import ./overlays)
-            # comin.nixosModules.comin
-            # ({ ... }: {
-            #   services.comin = {
-            #     enable = true;
-            #     remotes = [{
-            #       name = "origin";
-            #       url = "https://gitlab.com/your/infra.git";
-            #       branches.main.name = "main";
-            #     }];
-            #   };
-            # })
-            #nixarr.nixosModules.default
+
             nixos-cli.nixosModules.nixos-cli
             {
               services.nixos-cli = {
@@ -256,8 +213,7 @@
             # why just one?
             cargo
           ];
-        in
-        {
+        in {
           # also for buildbox and nanlibs on riscv
           # copy-over-ssh = rec {
           #   name = "copy-over-ssh";
@@ -396,16 +352,15 @@
     services-flake.url = "github:juspay/services-flake";
     init-freedom.url = "github:m-bdf/nixos-init-freedom";
     #nixpkgs-iproute2-ifd.url = "github:nixos/nixpkgs/pull/242453/head";
-    nixarr = {
-      url = "github:rasmus-kirk/nixarr";
-      inputs.nixpkgs.follows = "nixpkgs";
+    adblock-unbound = {
+      url = "github:MayNiklas/nixos-adblock-unbound";
+      inputs = { adblockStevenBlack.follows = "adblockStevenBlack"; };
     };
-
-    vpn-confinement.url = "github:Maroka-chan/VPN-Confinement";
-    # comin = {
-    #   url = "github:nlewo/comin";
-    #   inputs.nixpkgs.follows = "nixpkgs";
-    # };
+    adblockStevenBlack = {
+      url = "github:StevenBlack/hosts";
+      flake = false;
+    };
+    impermanence.url = "github:nix-community/impermanence";
     fenix = {
       url = "github:nix-community/fenix";
       inputs = { nixpkgs.follows = "nixpkgs"; };
@@ -414,8 +369,7 @@
     compose2nix.inputs.nixpkgs.follows = "nixpkgs";
     ddnPkg.url = "github:hasura/ddn-cli-nix";
     # home-manager, used for managing user configuration
-    impermanence.url = "github:nix-community/impermanence";
-    nix-inspect.url = "github:bluskript/nix-inspect";
+
     nixos-cli.url = "github:water-sucks/nixos";
     nixgl = {
       url = "github:guibou/nixGL";

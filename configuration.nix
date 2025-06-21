@@ -10,6 +10,7 @@
   ];
 
   # Bootloader
+  #boot.loader.systemd-boot.netbootxyz.enable = true;
   boot.kernel.sysctl = {
     "net.ipv4.ip_forward" = "1";
     "net.ipv6.conf.all.forwarding" = "1";
@@ -146,15 +147,13 @@
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
-  environment.shellInit =
-    let
-      allDicts = pkgs.buildEnv {
-        name = "all-dictionaries";
-        paths = builtins.attrValues pkgs.aspellDicts;
-        pathsToLink = [ "/lib" ];
-      };
-    in
-    ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+  environment.shellInit = let
+    allDicts = pkgs.buildEnv {
+      name = "all-dictionaries";
+      paths = builtins.attrValues pkgs.aspellDicts;
+      pathsToLink = [ "/lib" ];
+    };
+  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
   environment.etc."ssl/certs/mozilla.crt" = {
     source = pkgs.fetchurl {
       url = "http://curl.haxx.se/ca/cacert.pem";
@@ -177,6 +176,8 @@
     nixfmt
     nix-prefetch-docker
     skopeo
+    websurfx
+    agate
     pass
     ethtool
     networkd-dispatcher
@@ -273,6 +274,12 @@
     #   2 vpn_table
     # '';
   };
+  services.pixiecore = {
+    enable = true;
+    openFirewall = true;
+    dhcpNoBind = true;
+    kernel = "https://boot.netboot.xyz";
+  };
 
   networking.firewall.interfaces."tailscale0".allowedTCPPorts =
     config.services.openssh.ports;
@@ -280,6 +287,7 @@
   #services.s6-init.enable = true;
   services.openssh = {
     enable = true;
+    #allow pubkey auth and disallow pwd auth for remote login from phone, although jucicessh is enough for droid
     allowSFTP = true;
     extraConfig = ''
       Match Group sftponly

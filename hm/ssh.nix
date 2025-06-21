@@ -240,9 +240,11 @@ in {
 
   programs.ssh = {
     enable = true;
+    # fwd agent when connecting to trusted servers
     forwardAgent = false;
     hashKnownHosts = true;
     controlMaster = "auto";
+    # multiplexing socket/server path
     controlPath = "~/.ssh/master-%r@%h:%p";
     # ProxyCommand ${pkgs.socat}/bin/socat - OPENSSL:bastion.mkfq.pp.ua:443
     extraConfig = ''
@@ -254,10 +256,11 @@ in {
       IdentityFile ~/.ssh/id_ed25519
       IdentityFile ~/.ssh/id_rsa
     '';
+    # nix-on-droid uses `nix-on-droid` as username
     matchBlocks = {
       "phone" = {
         hostname = "host.foo.tld";
-        user = "root";
+        user = "nix-on-droid";
         port = 22;
         identityFile = "~/.ssh/id_ecdsa";
       };
