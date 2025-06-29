@@ -68,6 +68,7 @@ in {
     marksman
     pre-commit
   ];
+  manual.manpages.enable = false;
   programs.lazygit = {
     enable = true;
 

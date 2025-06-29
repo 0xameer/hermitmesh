@@ -10,6 +10,7 @@
   ];
 
   # Bootloader
+  #boot.kernelParams = { ipv6.disable = true; };
   #boot.loader.systemd-boot.netbootxyz.enable = true;
   boot.kernel.sysctl = {
     "net.ipv4.ip_forward" = "1";
@@ -79,15 +80,15 @@
   # Set Tailscale UDP as they do not stick and I have not figured out how to make ethtool settings stick.
   services.tailscale.interfaceName =
     "userspace-networking"; # Tailscale Exit Nodes expect a powerful modern CPU, this could hammer your CPU with enough traffic!
-  services.networkd-dispatcher = {
-    enable = true;
-    rules."50-tailscale" = {
-      onState = [ "routable" ];
-      script = ''
-        "${pkgs.ethtool} NETDEV=$(ip -o route get 8.8.8.8 | cut -f 5 -d " ") | -K enp5s0 rx-udp-gro-forwarding on rx-gro-list off
-      '';
-    };
-  };
+  # services.networkd-dispatcher = {
+  #   enable = true;
+  #   rules."50-tailscale" = {
+  #     onState = [ "routable" ];
+  #     script = ''
+  #       "${pkgs.ethtool} NETDEV=$(ip -o route get 8.8.8.8 | cut -f 5 -d " ") | -K enp5s0 rx-udp-gro-forwarding on rx-gro-list off
+  #     '';
+  #   };
+  # };
 
   # Enable the GNOME Desktop Environment.
   services.xserver.displayManager.gdm.enable = true;
@@ -176,9 +177,12 @@
     nixfmt
     nix-prefetch-docker
     skopeo
-    websurfx
+    #apache-airflow
+    cached-nix-shell
+    #websurfx
     agate
     pass
+    trivy
     ethtool
     networkd-dispatcher
     wander
@@ -280,7 +284,12 @@
     dhcpNoBind = true;
     kernel = "https://boot.netboot.xyz";
   };
-
+  networking.firewall = {
+    enable = true;
+    trustedInterfaces = [ "tailscale0" ];
+    allowedUDPPorts = [ config.services.tailscale.port ];
+    allowedTCPPorts = [ config.services.tailscale.port ];
+  };
   networking.firewall.interfaces."tailscale0".allowedTCPPorts =
     config.services.openssh.ports;
   services.avahi = { enable = false; };
@@ -298,6 +307,69 @@
     # tcp keep alive is not allowed
     #virtualisation.forwardPorts = [{ from = "host"; host.port = 2222; guest.port = 22; }];
   };
+  systemd.services.tailscale-autoconnect = {
+
+    description = "Automatic connection to Tailscale";
+
+    # make sure tailscale is running before trying to connect to tailscale
+
+    after = [ "network-pre.target" "tailscale.service" ];
+
+    wants = [ "network-pre.target" "tailscale.service" ];
+
+    wantedBy = [ "multi-user.target" ];
+
+    # set this service as a oneshot job
+
+    serviceConfig.Type = "oneshot";
+
+    # have the job run this shell script
+
+    script = with pkgs; ''
+
+      # wait for tailscaled to settle
+
+      sleep 2
+
+      # check if we are already authenticated to tailscale
+
+      status="$(${tailscale}/bin/tailscale status -json | ${jq}/bin/jq -r .BackendState)"
+
+      if [ $status = "Running" ]; then # if so, then do nothing
+
+      exit 0
+
+      fi
+
+      # otherwise authenticate with tailscale
+
+      ${tailscale}/bin/tailscale up -authkey tskey-examplekeyhere # get this from admin console
+
+    '';
+  };
+  #   services.tt-rss = {
+  #   enable = true;
+  #   database = {
+  #     type = "pgsql";
+  #   };
+  #   selfUrlPath = "http://<Host>";
+  #   virtualHost = "<Host>";
+  #   pluginPackages = [ (pkgs.callPackage ./freshapi.nix {}) ];
+  # };
+  # virtualHosts."<HOST from above>" = {
+  #     locations."~ /plugins\\.local/.*/api/.*\\.php(/|$)" = {
+  #       extraConfig = ''
+  #         fastcgi_split_path_info ^(.+\.php)(/.+)$;
+  #         try_files $fastcgi_script_name =404;
+  #         set $path_info $fastcgi_path_info;
+  #         fastcgi_param PATH_INFO $path_info;
+  #         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+  #         fastcgi_pass unix:/run/phpfpm/tt-rss.sock;
+  #         include ${config.services.nginx.package}/conf/fastcgi_params;
+  #         fastcgi_index index.php;
+  #       '';
+  #     };
+  # };
   # networking.firewall.extraCommands = "iptables -t nat -A POSTROUTING -d <destination_ip> -p tcp -m tcp --dport <destination_port> -j MASQUERADE";
   # networking = {
   #   firewall.extraCommands =

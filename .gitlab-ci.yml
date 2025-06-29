@@ -1,0 +1,20 @@
+image: srghma/docker-nixos-with-git-crypt
+
+cache:
+  key: "test00000" # to reset cache - change this key OR clear cache in project settings page
+  paths:
+    - .mycache # gitlab allows only cache dirs that are relative to project root OR /cache (created automatically)
+
+testtest:
+  script:
+    - nix-env -i tree
+
+    - tree --dirsfirst -L 4 /cache
+    - ls -al ./.mycache || true
+
+    - echo "test" > /cache/test
+    - mkdir -p ./.mycache
+    - echo "test" > ./.mycache/test
+
+    - tree --dirsfirst -L 4 /cache
+    - ls -al ./.mycache || true

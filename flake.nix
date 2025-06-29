@@ -18,7 +18,7 @@
       # forAllSystems = function:
       #   genAttrs [ "x86_64-linux" ]
       #     (system: function nixpkgs.legacyPackages.${system});
-
+      # replace import nixpkgs with cached nixpkgs ie legacy
       forAllSystems = nixpkgs.lib.genAttrs nixpkgs.lib.platforms.unix;
       configArgs = {
         inherit inputs;
@@ -200,7 +200,7 @@
           };
         };
 
-        default = servicesMod.config.outputs.package;
+        #default = servicesMod.config.outputs.package;
         ci = self.devShells.${system}.default.ci;
         devenv-up = self.devShells.${system}.default.config.procfileScript;
         devenv-test = self.devShells.${system}.default.config.test;
@@ -347,19 +347,19 @@
         });
     };
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-24.11";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-25.05";
     process-compose-flake.url = "github:Platonic-Systems/process-compose-flake";
     services-flake.url = "github:juspay/services-flake";
     init-freedom.url = "github:m-bdf/nixos-init-freedom";
     #nixpkgs-iproute2-ifd.url = "github:nixos/nixpkgs/pull/242453/head";
-    adblock-unbound = {
-      url = "github:MayNiklas/nixos-adblock-unbound";
-      inputs = { adblockStevenBlack.follows = "adblockStevenBlack"; };
-    };
-    adblockStevenBlack = {
-      url = "github:StevenBlack/hosts";
-      flake = false;
-    };
+    #  adblock-unbound = {
+    #   url = "github:MayNiklas/nixos-adblock-unbound";
+    #   inputs = { adblockStevenBlack.follows = "adblockStevenBlack"; };
+    # };
+    # adblockStevenBlack = {
+    #   url = "github:StevenBlack/hosts";
+    #   flake = false;
+    # };
     impermanence.url = "github:nix-community/impermanence";
     fenix = {
       url = "github:nix-community/fenix";
@@ -387,7 +387,7 @@
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
     home-manager = {
-      url = "github:nix-community/home-manager/release-24.11";
+      url = "github:nix-community/home-manager/release-25.05";
       # The `follows` keyword in inputs is used for inheritance.
       # Here, `inputs.nixpkgs` of home-manager is kept consistent with
       # the `inputs.nixpkgs` of the current flake,
