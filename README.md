@@ -12,11 +12,20 @@ runtime.
   - A nix shim to intercept service mesh API
   - Integration of the mesh with the container test
   - Further modularization and less inline expansion in flake.
+  - Runner service. [^2]
 
+### CI
+
+```
+nix develop .#ci -c init-pg
+
+
+```
 ### try without install
 
 - `nix run .#linuxVM`
-
+  - As of now, VM has a K3S aganet and gitlab runner service.
+  - **TODO** GITLAB GKE runner in VM.
 - check the system in a nixos containers with containerd runtime.
 
   - `nix run -L .\#checks.x86_64-linux.test.driverInteractive`
@@ -52,3 +61,4 @@ dot-sync
 - *Emacs* M-x my/ , M-x my-
 
 [^1]:  https://git.sr.ht/~carnotweat/hermitmesh/commit/53d6b0e9c1a825121359099c74b7bd63c476be90
+[^2]: https://git.ins.jku.at/proj/digidow/gitlab-runner-nix-flake/-/blob/master/flake.nix?ref_type=heads

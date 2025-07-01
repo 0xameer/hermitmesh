@@ -92,7 +92,7 @@
       };
 
       nixosModules.base = { pkgs, lib, ... }: {
-        system.stateVersion = "22.05";
+        system.stateVersion = "25.05";
 
         # Configure networking
         networking.useDHCP = false;
@@ -107,8 +107,108 @@
         security.sudo.wheelNeedsPassword = false;
       };
       nixosModules.vm = { ... }: {
-        # Make VM output to the terminal instead of a separate window
-        virtualisation.vmVariant.virtualisation.graphics = false;
+        # # Make VM output to the terminal instead of a separate window
+        # virtualisation.vmVariant.virtualisation.graphics = false;
+        system.stateVersion = "25.05";
+        imports = [ ./sys/runner.nix ];
+        services.gitlab-runner2.enable = true;
+        services.gitlab-runner2.registrationConfigFile =
+          "/var/lib/secrets/runner";
+
+        services.k3s = {
+          enable = true;
+          serverAddr = "https://srv-cloud-0:6443";
+          gracefulNodeShutdown = {
+            enable = true;
+            shutdownGracePeriod = "1m30s";
+          };
+          sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
+
+          tokenFile = config.sops.secrets."k3s_token".path;
+          role = "agent";
+          # No need to download/run extra pods
+          extraFlags = [
+            "--disable-cloud-controller"
+            "--disable-network-policy"
+            "--disable=metrics-server"
+            "--disable=traefik"
+            "--disable=servicelb"
+            "--disable=local-storage"
+          ];
+        };
+        services.k3s.manifests.nginx.content = [
+          {
+            apiVersion = "v1";
+            kind = "Pod";
+            metadata = {
+              name = "nginx";
+              labels."app.kubernetes.io/name" = "proxy";
+            };
+            spec.containers = [{
+              name = "nginx";
+              image = "nginx:stable";
+              ports = [{
+                containerPort = 80;
+                name = "http-web-svc";
+              }];
+            }];
+          }
+          {
+            apiVersion = "v1";
+            kind = "Service";
+            metadata.name = "nginx-service";
+            spec = {
+              selector."app.kubernetes.io/name" = "proxy";
+
+              ports = [{
+                name = "name-of-service-port";
+                protocol = "TCP";
+                port = 80;
+                targetPort = "http-web-svc";
+              }];
+            };
+          }
+        ];
+        environment.systemPackages = with pkgs; [ pulumi pass oath-toolkit ];
+        services.pcscd.enable = true;
+        programs.zsh.enable = true;
+        programs.gnupg.agent = {
+          enable = true;
+          #pinentryFlavor = "curses";
+          pinentryPackage = pkgs.pinentry-curses;
+          enableSSHSupport = true;
+        };
+        programs.gnupg.package = pkgs.gnupg.override {
+          pinentry = pkgs.pinentry-curses;
+          guiSupport = false;
+        };
+        programs.git.enable = true;
+        virtualisation.vmVariant = {
+          virtualisation.graphics = false;
+          # ssh using empty password as root
+          services.openssh = {
+            enable = true;
+            settings = {
+              PermitRootLogin = "yes";
+              PasswordAuthentication = true;
+              PermitEmptyPasswords = "yes";
+              UsePAM = false;
+            };
+          };
+          users.mutableUsers = false;
+          users.users.root.hashedPassword = "";
+
+          virtualisation = {
+            memorySize = 4096;
+            cores = 2;
+            # forwardPorts = [{
+            #   from = "host";
+            #   host.port = 22;
+            #   guest.port = 22;
+            # }];
+          };
+        };
+
       };
 
       nixosConfigurations = {
@@ -155,7 +255,7 @@
             inherit inputs system unstable rycee-nurpkgs nix2container;
           };
           modules = [
-
+            #        sops-nix.nixosModules.sops
             ./configuration.nix
             init-freedom.nixosModules.s6-init
             (import ./overlays)

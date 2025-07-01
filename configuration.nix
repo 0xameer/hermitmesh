@@ -265,6 +265,39 @@
   };
   # port binding
   # (elemAt config.services.sftpgo.settings.httpd.bindings 0).port
+
+  # services.k3s = {
+  #   enable = true;
+  #   serverAddr = "https://srv-cloud-0:6443";
+  #   gracefulNodeShutdown = {
+  #     enable = true;
+  #     shutdownGracePeriod = "1m30s";
+  #   };
+  #   role = "agent";
+  #   #tokenFile = config.sops.secrets."k3s_token".path;
+  #   extraFlags = ''
+  #     --node-ip 100.97.243.45
+  #   '';
+  # };
+  # services.k3s.extraFlags = toString [
+  #   "--cluster-init=false"
+  #   "--docker=false"
+  #   "--data-dir=/data/k3s"
+  #   "--disable=traefik,servicelb,metrics-server"
+  #   "--token=xxxxx"
+  #   "--service-node-port-range=79-30124"
+  #   "--kubelet-arg=cgroup-driver=systemd"
+  #   "--kube-proxy-arg=proxy-mode=ipvs"
+  #   "--kube-proxy-arg=ipvs-strict-arp=true"
+  #   "--disable-cloud-controller=true"
+  #   "--tls-san=aws.xxxxx.cn"
+  #   "--default-local-storage-path=/data/storage"
+  #   "--etcd-snapshot-schedule-cron=0 */5 * * *"
+  #   "--etcd-snapshot-retention=20"
+  #   "--etcd-snapshot-dir=/data/storage/etcd"
+  #   "--flannel-backend=host-gw"
+  # ];
+
   services.sftpgo.settings.httpd.bindings = [{
     address = "0.0.0.0";
     port = 8081;

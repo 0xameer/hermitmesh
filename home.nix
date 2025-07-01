@@ -36,23 +36,24 @@ in {
     libgen-cli
     process-compose
     hasura-cli
-    gotrue
+    #gotrue
     #gotrue-supabase
-    firebase-tools
-    rover
+    #firebase-tools
+    #rover
     # although it shoud be available with devenv profile
-    pylint
-    schemamap
+    #pylint
+    #schemamap
     nixos-firewall-tool
     #postgresql
     ngrok
+    nix-store-gcs-proxy
     # broken
     #hasura-graphql-engine
     # end of section
     #ltex-ls
     #jdk23_headless
     harper
-    git-filter-repo
+    #git-filter-repo
     # gnumake
     # pandoc
     # texlive.combine
