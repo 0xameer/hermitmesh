@@ -887,21 +887,6 @@
         "type": "github"
       }
     },
-    "process-compose-flake": {
-      "locked": {
-        "lastModified": 1740324671,
-        "narHash": "sha256-djc+wRG9L70jlW95Ck4GKr7nTPp1drfsXshJkYZAd9s=",
-        "owner": "Platonic-Systems",
-        "repo": "process-compose-flake",
-        "rev": "2a17e49b8a5d32278ed77e4a881f992472be18a1",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Platonic-Systems",
-        "repo": "process-compose-flake",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "compose2nix": "compose2nix",
@@ -920,9 +905,8 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nur": "nur",
         "pre-commit-hooks": "pre-commit-hooks",
-        "process-compose-flake": "process-compose-flake",
         "rycee-nurpkgs": "rycee-nurpkgs",
-        "services-flake": "services-flake"
+        "sops-nix": "sops-nix"
       }
     },
     "rust-analyzer-src": {
@@ -987,18 +971,23 @@
         "type": "gitlab"
       }
     },
-    "services-flake": {
+    "sops-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
       "locked": {
-        "lastModified": 1746514387,
-        "narHash": "sha256-f6B1SS7F1EVHOifkE7qwv8Q6LrNwtB8qRavcMQfqLVU=",
-        "owner": "juspay",
-        "repo": "services-flake",
-        "rev": "5ae35569c2594dee7be5be343561fb130941be67",
+        "lastModified": 1751606940,
+        "narHash": "sha256-KrDPXobG7DFKTOteqdSVeL1bMVitDcy7otpVZWDE6MA=",
+        "owner": "Mic92",
+        "repo": "sops-nix",
+        "rev": "3633fc4acf03f43b260244d94c71e9e14a2f6e0d",
         "type": "github"
       },
       "original": {
-        "owner": "juspay",
-        "repo": "services-flake",
+        "owner": "Mic92",
+        "repo": "sops-nix",
         "type": "github"
       }
     },

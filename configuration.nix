@@ -90,7 +90,8 @@
   #   };
   # };
 
-  # Enable the GNOME Desktop Environment.
+  # Enable the GNOME Desktop Environment
+  programs.xwayland.enable = true; # xWayland support for x11 apps.
   services.xserver.displayManager.gdm.enable = true;
   services.xserver.desktopManager.gnome.enable = true;
 
@@ -148,6 +149,19 @@
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
+  # services.keyd = {
+  #   enable = true;
+  # };
+
+  # # Optional, but makes sure that when you type the make palm rejection work with keyd
+  # # https://github.com/rvaiya/keyd/issues/723
+  # environment.etc."libinput/local-overrides.quirks".text = ''
+  #   [Serial Keyboards]
+  #   MatchUdevType=keyboard
+  #   MatchName=keyd virtual keyboard
+  #   AttrKeyboardIntegration=internal
+  # '';
+
   environment.shellInit = let
     allDicts = pkgs.buildEnv {
       name = "all-dictionaries";
@@ -171,44 +185,48 @@
   '';
   environment.localBinInPath = true;
 
-  environment.systemPackages = with pkgs; [
-    (aspellWithDicts (ps: with ps; [ cs en ]))
-    unstable.enchant
-    nixfmt
-    nix-prefetch-docker
-    skopeo
-    #apache-airflow
-    cached-nix-shell
-    #websurfx
-    agate
-    pass
-    trivy
-    ethtool
-    networkd-dispatcher
-    wander
-    docker-compose
-    inputs.ddnPkg.packages.${system}.default
-    #it-nomad
-    #(pkgs.callPackage ./pkgs/cli-ext.nix { })
-    # docker-image-x86_64-linux = pkgs.pkgsCross.x86_64-linux.callPackage ./nix/docker-connector.nix { };
-    #ublish-docker-image = pkgs.callPackage ./scripts/publish-docker-image.nix {
-    #   docker-images = [
-    #     docker-image-aarch64-linux
-    #     docker-image-x86_64-linux
-    #   ];
-    # };
+  environment.systemPackages = with pkgs;
+    [
+      (aspellWithDicts (ps: with ps; [ cs en ]))
+      unstable.enchant
+      nixfmt
+      tlp
+      powertop
+      s-tui
+      nix-prefetch-docker
+      skopeo
+      #apache-airflow
+      cached-nix-shell
+      #websurfx
+      agate
+      pass
+      trivy
+      ethtool
+      networkd-dispatcher
+      wander
+      docker-compose
+      inputs.ddnPkg.packages.${system}.default
+      #it-nomad
+      #(pkgs.callPackage ./pkgs/cli-ext.nix { })
+      # docker-image-x86_64-linux = pkgs.pkgsCross.x86_64-linux.callPackage ./nix/docker-connector.nix { };
+      #ublish-docker-image = pkgs.callPackage ./scripts/publish-docker-image.nix {
+      #   docker-images = [
+      #     docker-image-aarch64-linux
+      #     docker-image-x86_64-linux
+      #   ];
+      # };
 
-    zsh-you-should-use
-    pass-wayland
-    oath-toolkit
-    python311Full
-    pipx
-    gcc
-    sqlite
-    python311Packages.setuptools
-    direnv
-    inputs.compose2nix.packages.x86_64-linux.default
-  ];
+      zsh-you-should-use
+      pass-wayland
+      oath-toolkit
+      python311Full
+      pipx
+      gcc
+      sqlite
+      python311Packages.setuptools
+      direnv
+      inputs.compose2nix.packages.x86_64-linux.default
+    ] ++ [ config.boot.kernelPackages.cpupower ];
   programs.localsend.enable = true;
   programs.localsend.openFirewall = true;
   programs.extra-container.enable = true;
@@ -440,7 +458,79 @@
     pinentry = pkgs.pinentry-gnome3;
     guiSupport = false;
   };
+  services.thermald.enable = true;
+  # services.tlp = {
+  #   settings = {
+  #     CPU_BOOST_ON_AC = 1;
+  #     CPU_BOOST_ON_BAT = 0;
+  #     CPU_SCALING_GOVERNOR_ON_AC = "performance";
+  #     CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
+  #   };
+  # };
+  services.tlp = {
+    #enable = true;
+    settings = {
+      PLATFORM_PROFILE_ON_AC = "performance";
+      PLATFORM_PROFILE_ON_BAT = "balanced";
+      CPU_SCALING_GOVERNOR_ON_AC = "performance";
+      CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
+      CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
+      CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
+      CPU_BOOST_ON_AC = 1;
+      CPU_BOOST_ON_BAT = 0;
+      CPU_MAX_PERF_ON_AC = 100;
+      CPU_MIN_PERF_ON_AC = 0;
+      CPU_MAX_PERF_ON_BAT = 30;
+      CPU_MIN_PERF_ON_BAT = 0;
+      CPU_DRIVER_OPMODE_ON_AC = "active";
+      CPU_DRIVER_OPMODE_ON_BAT = "active";
+      STOP_CHARGE_THRESH_BAT1 = 80;
+      USB_AUTOSUSPEND = 0;
+      USB_BLACKLIST_WWAN = 1;
+      WIFI_PWR_ON_AC = "off";
+      WIFI_PWR_ON_BAT = "off";
+      RESTORE_DEVICE_STATE_ON_STARTUP = 0;
+      USB_ALLOWLIST = "46d:c07e"; # Logitech mouse
+      USB_EXCLUDE_BTUSB = 1;
+      USB_EXCLUDE_PHONE = 1;
+      #RUNTIME_PM_BLACKLIST = "46d:c07e";
+    };
 
+    # extraConfig = ''
+    #   USB_AUTOSUSPEND=0
+    # '';
+  };
+
+  system.activationScripts.cpu-frequency-set =
+    let max-freq = 75; # 100 = the maximum capacity of my CPU
+    in lib.mkIf (max-freq != null) {
+      text = ''
+        max_perf_pct=/sys/devices/system/cpu/intel_pstate/max_perf_pct
+        value=${toString max-freq}
+        if [[ -f $max_perf_pct ]]; then
+          echo $value > $max_perf_pct
+        fi
+      '';
+      deps = [ ];
+    };
+
+  #powerManagement.cpuFreqGovernor = "schedutil";
+  ### Intel
+  hardware.intel-gpu-tools.enable = true;
+
+  ### NixOS power management
+  powerManagement = {
+    enable = true;
+    #cpufreq.min = 800000;
+    #cpufreq.max = 2200000;
+    powertop.enable = true;
+    #powerUpCommands =
+    cpuFreqGovernor = "schedutil"; # power, performance, ondemand
+  };
+
+  hardware.system76.power-daemon.enable = true;
+
+  services.power-profiles-daemon.enable = true; # ppd, not default
   # This value determines the NixOS release from which the default
   # settings for stateful data, like file locations and database versions
   # on your system were taken. It‘s perfectly fine and recommended to leave

@@ -36,13 +36,14 @@ in {
     libgen-cli
     process-compose
     hasura-cli
-    #gotrue
-    #gotrue-supabase
-    #firebase-tools
-    #rover
+    #k3s
+    gotrue
+    gotrue-supabase
+    firebase-tools
+    rover
     # although it shoud be available with devenv profile
-    #pylint
-    #schemamap
+    pylint
+    schemamap
     nixos-firewall-tool
     #postgresql
     ngrok
@@ -277,6 +278,12 @@ in {
     enableZshIntegration = true;
     enableBashIntegration = true;
   };
+  programs.go = {
+    enable = true;
+    goPath = "go";
+    goBin = "go/bin";
+  };
+  programs.k9s.enable = true;
   programs.jq = { enable = true; };
   programs.password-store = {
     enable = true;

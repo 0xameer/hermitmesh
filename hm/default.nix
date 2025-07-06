@@ -9,6 +9,7 @@
     ./eza.nix
     ./fzf.nix
     ./kitty.nix
+    ./sops.nix
     #./postgresql.nix
     #./podman-workaround.nix
   ];

@@ -7,3 +7,4 @@ result
 .emacs/eln-cache
 tramp.*
 .#*
+.#qcow2

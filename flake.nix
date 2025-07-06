@@ -6,10 +6,10 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs = inputs@{ self, nixpkgs, nixos-cli, impermanence, nix2container
-    , ddnPkg, init-freedom, home-manager, nur, fenix, emacs-overlay
-    , pre-commit-hooks, nixgl, rycee-nurpkgs, nixpkgs-unstable, devshell, devenv
-    , ... }:
+  outputs = inputs@{ self, nixpkgs, nixos-cli, sops-nix, impermanence
+    , nix2container, ddnPkg, init-freedom, home-manager, nur, fenix
+    , emacs-overlay, pre-commit-hooks, nixgl, rycee-nurpkgs, nixpkgs-unstable
+    , devshell, devenv, ... }:
     let
       system = "x86_64-linux";
       inherit (nixpkgs.lib) genAttrs replaceStrings;
@@ -106,7 +106,8 @@
         users.users.test.extraGroups = [ "wheel" ];
         security.sudo.wheelNeedsPassword = false;
       };
-      nixosModules.vm = { ... }: {
+      nixosModules.vm = { inputs, config, ... }: {
+
         # # Make VM output to the terminal instead of a separate window
         # virtualisation.vmVariant.virtualisation.graphics = false;
         system.stateVersion = "25.05";
@@ -114,7 +115,8 @@
         services.gitlab-runner2.enable = true;
         services.gitlab-runner2.registrationConfigFile =
           "/var/lib/secrets/runner";
-
+        #inputs.sops-nix.nixosModules.sops
+        #sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
         services.k3s = {
           enable = true;
           serverAddr = "https://srv-cloud-0:6443";
@@ -122,10 +124,9 @@
             enable = true;
             shutdownGracePeriod = "1m30s";
           };
-          sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
 
-          tokenFile = config.sops.secrets."k3s_token".path;
-          role = "agent";
+          #tokenFile = config.sops.secrets."k3s_token".path;
+          role = "server";
           # No need to download/run extra pods
           extraFlags = [
             "--disable-cloud-controller"
@@ -184,6 +185,12 @@
         };
         programs.git.enable = true;
         virtualisation.vmVariant = {
+          # sharedDirectories = {
+          #   keys = {
+          #     source = "/etc/ssh";
+          #     target = "/etc/ssh";
+          #   };
+          # };
           virtualisation.graphics = false;
           # ssh using empty password as root
           services.openssh = {
@@ -214,7 +221,12 @@
       nixosConfigurations = {
         linuxVM = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
-          modules = [ self.nixosModules.base self.nixosModules.vm ];
+          specialArgs = { inherit inputs sops-nix nix2container; };
+          modules = [
+            self.nixosModules.base
+            self.nixosModules.vm
+            sops-nix.nixosModules.sops
+          ];
         };
 
         # one for container
@@ -255,7 +267,7 @@
             inherit inputs system unstable rycee-nurpkgs nix2container;
           };
           modules = [
-            #        sops-nix.nixosModules.sops
+            sops-nix.nixosModules.sops
             ./configuration.nix
             init-freedom.nixosModules.s6-init
             (import ./overlays)
@@ -273,7 +285,7 @@
             {
               home-manager.useGlobalPkgs = true;
               home-manager.useUserPackages = true;
-
+              home-manager.sharedModules = [ sops-nix.homeManagerModules.sops ];
               home-manager.extraSpecialArgs = {
                 flake-inputs = inputs // { inherit nixpkgsFor; };
                 inherit inputs rycee-nurpkgs system unstable nixgl;
@@ -448,8 +460,10 @@
     };
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-25.05";
-    process-compose-flake.url = "github:Platonic-Systems/process-compose-flake";
-    services-flake.url = "github:juspay/services-flake";
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     init-freedom.url = "github:m-bdf/nixos-init-freedom";
     #nixpkgs-iproute2-ifd.url = "github:nixos/nixpkgs/pull/242453/head";
     #  adblock-unbound = {
