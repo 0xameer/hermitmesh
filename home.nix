@@ -3,7 +3,8 @@ let
   name = [ "xameer" "carnotweat" ];
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
 
-in {
+in
+{
 
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
@@ -27,11 +28,29 @@ in {
     #"Xcursor.size" = 16;
     #"Xft.dpi" = 172;
   };
+       dconf = {
+    enable = true;
+    settings = {"org/gnome/shell" = {
+      disable-user-extensions = false;
+      
+      enabled-extensions = with pkgs.gnomeExtensions; [
+        blur-my-shell.extensionUuid
+        gsconnect.extensionUuid
+      ];
+    };
+  "org/gnome/desktop/interface".color-scheme = "prefer-dark";
+               };
+  };
   # FIXME
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
     connect
+    isync
+    ghc
+    yamlfmt
+    yamllint
+    wireguard-tools
     certbot
     libgen-cli
     process-compose
@@ -90,7 +109,7 @@ in {
       "*" = {
         extraOptions = {
           # ?
-          #AddKeysToAgent = "yes";
+          AddKeysToAgent = "yes";
           #UseKeychain = "yes";
           IdentitiesOnly = "yes";
         };
@@ -127,10 +146,15 @@ in {
     After = [ "graphical-session-pre.target" ];
     PartOf = [ "graphical-session.target" ];
   };
-
+  services.ollama = {
+    enable = true;
+    host = "localhost";
+    acceleration = "cuda";
+    #port = 84341;
+  };
   services.emacs = {
     enable = true;
-    #package = pkgs.callPackage ./myEmacs.nix { };
+    #package = pkgs.callPackage ./pkgs/emacs.nix { };
     # Restart using `systemctl --user restart emacs`
     client.enable = true;
     #defaultEditor = true;
@@ -160,6 +184,16 @@ in {
       default-key = "C9290C2784FA98B480ABABB71FB20D8EE8067117";
     };
 
+  };
+  programs.mbsync = {
+    enable = true;
+    package = pkgs.isync;
+    groups = {
+      inboxes = {
+        gmail = [ "Inbox" ];
+        #disroot = [ "Inbox" ];
+      };
+    };
   };
   programs.afew = {
     enable = true;

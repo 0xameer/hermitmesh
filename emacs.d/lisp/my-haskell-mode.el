@@ -16,8 +16,6 @@
         haskell-process-type 'cabal-repl
         )
 
-  (with-eval-after-load 'evil
-    (my/evil-define-text-object "haskell-inline-comment" "#" "{- " " -}"))
 
   ;; TODO: sort out this shit
   (with-eval-after-load 'smartparens

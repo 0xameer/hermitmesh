@@ -6,10 +6,28 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs = inputs@{ self, nixpkgs, nixos-cli, sops-nix, impermanence
-    , nix2container, ddnPkg, init-freedom, home-manager, nur, fenix
-    , emacs-overlay, pre-commit-hooks, nixgl, rycee-nurpkgs, nixpkgs-unstable
-    , devshell, devenv, ... }:
+  outputs =
+    inputs@{ self
+    , nixpkgs
+    , nixos-cli
+    , sops-nix
+    , windscribe-bin
+    , impermanence
+    , nix2container
+    , ddnPkg
+    , init-freedom
+    , home-manager
+    , nur
+    , fenix
+    , emacs-overlay
+    , pre-commit-hooks
+    , nixgl
+    , rycee-nurpkgs
+    , nixpkgs-unstable
+    , devshell
+    , devenv
+    , ...
+    }:
     let
       system = "x86_64-linux";
       inherit (nixpkgs.lib) genAttrs replaceStrings;
@@ -28,7 +46,11 @@
 
       nameOf = path:
         replaceStrings [ ".nix" ] [ "" ] (baseNameOf (toString path));
-      unstable = import nixpkgs-unstable { inherit system; };
+      unstable = import nixpkgs-unstable {
+        inherit system;
+        config.allowBroken = true;
+
+      };
       overlays = [
         #Not a priroty at this stage
         #(import ./postgrest.nix)
@@ -39,19 +61,26 @@
         nur.overlays.default
         nixgl.overlay
       ];
-
+      hsPkgs = pkgs.haskellPackages;
+      packageName = "hsApp"; # Add package name
+      jailbreakUnbreak = pkg:
+        pkgs.haskell.lib.doJailbreak (pkg.overrideAttrs (_: { meta = { }; }));
       ddn = ddnPkg.packages.${system}.default;
       nixpkgsFor = forAllSystems (system:
         import nixpkgs {
           inherit system;
           overlays = overlays;
+          config.allowBroken = true;
+
         });
       inherit (self) outputs;
       inherit (inputs.nixpkgs.lib) nixosSystem;
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfree = true;
+        config.allowBroken = true;
       };
+      haskellPackages = pkgs.haskell.packages.ghc928;
       nix2containerPkgs = nix2container.packages.x86_64-linux;
       ubuntu = nix2containerPkgs.nix2container.pullImage {
         imageName = "ubuntu";
@@ -60,7 +89,9 @@
         sha256 = "sha256-REVWq8ROIm3GrRWXcNJqFkCLVKbVXKxuTAMgn7bqscQ=";
         arch = "x86_64";
       };
-    in {
+
+    in
+    {
       # a lot of inline code , need be modularised later
       # \u276f nix run -L .\#checks.x86_64-linux.test.driverInteractive
       # later
@@ -111,14 +142,17 @@
         # # Make VM output to the terminal instead of a separate window
         # virtualisation.vmVariant.virtualisation.graphics = false;
         system.stateVersion = "25.05";
-        imports = [ ./sys/runner.nix ];
+        imports = [ ./sys/runner.nix inputs.sops-nix.nixosModules.sops ];
         services.gitlab-runner2.enable = true;
         services.gitlab-runner2.registrationConfigFile =
           "/var/lib/secrets/runner";
-        #inputs.sops-nix.nixosModules.sops
-        #sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
+        #
+        #   sops.secrets.k3s_token = { sopsFile = .secrets.yaml; };
+        sops.secrets.k3s_token = { sopsFile = ./../secrets.yaml; };
+
         services.k3s = {
           enable = true;
+          tokenFile = config.sops.secrets.k3s_token.path;
           serverAddr = "https://srv-cloud-0:6443";
           gracefulNodeShutdown = {
             enable = true;
@@ -301,6 +335,7 @@
       packages = forAllSystems (system: {
         linuxVM = self.nixosConfigurations.linuxVM.config.system.build.vm;
         # tests that involve interacting with the NixOS system itself
+        # use cabal2nix
         #test = pkgs.testers.runNixOSTest ./vm.nix;
         amuse = nix2containerPkgs.nix2container.buildImage {
           name = "amuse";
@@ -313,6 +348,7 @@
         };
 
         #default = servicesMod.config.outputs.package;
+        #test = self.packages.${system}.${packageName};
         ci = self.devShells.${system}.default.ci;
         devenv-up = self.devShells.${system}.default.config.procfileScript;
         devenv-test = self.devShells.${system}.default.config.test;
@@ -325,7 +361,20 @@
             # why just one?
             cargo
           ];
-        in {
+        in
+        {
+          #packages.${packageName} = haskellPackages.callCabal2nix packageName self rec {};
+          # packages.${packageName} = pkgs.haskell.lib.overrideCabal mypackage (old: {
+          #  enableSharedExecutables = false;
+          #   enableSharedLibraries = false;
+          #   configureFlags = [
+          #     "--ghc-option=-optl=-static"
+          #     "--extra-lib-dirs=${pkgs.gmp6.override { withStatic = true; }}/lib"  # <- Added for libgmp
+          #     "--extra-lib-dirs=${pkgs.zlib.static}/lib" # <- Added for zlib
+          #     "--extra-lib-dirs=${pkgs.libffi.overrideAttrs (old: { dontDisableStatic = true; })}/lib" # <- Added for libffi
+          #     "--extra-lib-dirs=${pkgs.ncurses.override { enableStatic = true; }}/lib" # <- Added for libcurses
+          #   ];
+          # });
           # also for buildbox and nanlibs on riscv
           # copy-over-ssh = rec {
           #   name = "copy-over-ssh";
@@ -369,7 +418,41 @@
 
             ];
           };
+          hsShell = devenv.lib.mkShell {
+            inherit inputs pkgs;
 
+            modules = [{
+              languages.haskell = { enable = true; };
+              #remove with if error
+              withHoogle = true;
+              packages = with haskellPackages;
+                [
+                  hie-core
+                  implicit-hie
+                  hasktags
+                  haskell-language-server
+                  cabal-install
+                  cabal2nix
+                  hoogle
+                  hindent
+                  stylish-haskell
+                  #stack
+                  hlint
+                  #liquidhaskell-cabal
+                ] ++ [ pkgs.zlib ];
+              inputsFrom = builtins.attrValues self.packages.${system};
+              pre-commit.hooks = {
+                fourmolu = {
+                  enable = true;
+                  settings.defaultExtensions = [ "lhs" "hs" ];
+                };
+              };
+              enterShell = ''
+                echo http://127.0.0.1:8888
+                 hoogle serve -p 8888 --local
+              '';
+            }];
+          };
           # devenv hooks for emacs
           rsShell = devenv.lib.mkShell {
             inherit inputs pkgs;
@@ -385,8 +468,9 @@
                 mold.enable = true;
                 toolchain = { };
               };
+
               env = { };
-              #packages = { };
+              #
               # packages = {
               #   licensei = pkgs.buildGoModule rec {
               #     pname = "licensei";
@@ -413,7 +497,7 @@
               };
               env.NIX_LD = pkgs.lib.fileContents
                 "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
-              packages = with pkgs; [ cargo zsh ];
+              packages = with pkgs; [ cargo zsh zlib rust-script ];
               env.NIX_LD_LIBRARY_PATH =
                 "${pkgs.lib.makeLibraryPath neededPkgs}";
               enterShell = ''
@@ -435,26 +519,24 @@
           };
           default = devenv.lib.mkShell {
             inherit inputs pkgs;
-            modules = [{
-              services.clickhouse = {
-                enable = true;
-                config = ''
-                  http_port: 9000
-                  listen_host: 127.0.0.1
-                '';
-              };
+            #
+            modules = [
+              ({ pkgs, config, ... }: {
+                languages.nix.enable = true;
+                #inputs.git-hooks.configPath = ".pre-commit-config.yaml";
+                pre-commit.hooks = {
+                  nixpkgs-fmt.enable = true;
+                  yamllint.enable = true;
+                };
 
-              languages.nix.enable = true;
-              pre-commit.hooks = {
-                treefmt.enable = false;
-                nixfmt-classic.enable = true;
-                flake-checker.enable = false;
-                markdownlint.enable = false;
-                html-tidy.enable = true;
-                actionlint.enable = false;
-                hunspell.enable = false;
-              };
-            }];
+                # https://github.com/NixOS/nix/issues/6677
+                # enterShell = ''
+                #   export PS1='\n\[\033[1;32m\][nix-shell:\w]\$\[\033[0m\] '
+                # '';
+
+                packages = with pkgs; [ zsh ];
+              })
+            ];
           };
         });
     };
@@ -462,6 +544,14 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-25.05";
     sops-nix = {
       url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    nixopts-search = {
+      url = "github:Tom-Hubrecht/nixopts-search";
+      flake = false;
+    };
+    windscribe-bin = {
+      url = "github:itzderock/windscribe-nix"; # Or path:/path/to/local/repo
       inputs.nixpkgs.follows = "nixpkgs";
     };
     init-freedom.url = "github:m-bdf/nixos-init-freedom";

@@ -14,7 +14,8 @@ let
 
     };
   };
-in {
+in
+{
   # for sendemail
   # programs.mbsync.enable = true;
   # programs.msmtp.enable = true;
@@ -41,7 +42,7 @@ in {
       #gpg.ssh.allowedSignersFile = "~/.ssh/allowed_signers";
       core = {
         editor = config.home.sessionVariables.EDITOR;
-
+        hooksPath = toString ../.git/hooks;
       };
       mergetool.nixfmt = {
         cmd = ''nixfmt --mergetool "$BASE" "$LOCAL" "$REMOTE" "$MERGED"'';

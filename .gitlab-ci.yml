@@ -4,6 +4,13 @@ cache:
   key: "test00000" # to reset cache - change this key OR clear cache in project settings page
   paths:
     - .mycache # gitlab allows only cache dirs that are relative to project root OR /cache (created automatically)
+before_script:
+   - apk update && apk add tailscale
+   - export PATH="/usr/libexec/tailscale:$PATH"
+   - export TS_DEBUG_FIREWALL_MODE=nftables
+   - tailscaled --socket=/run/tailscale/tailscaled.sock --state="mem:" --port=41641 --no-logs-no-support >/dev/null 2>&1 &
+   - tailscale up --auth-key="${TS_OAUTH_SECRET}?ephemeral=true&preauthorized=true" --advertise-tags=tag:ci
+  --hostname="gitlab-$(cat /etc/hostname)" --accept-routes
 
 testtest:
   script:

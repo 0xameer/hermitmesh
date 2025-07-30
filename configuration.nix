@@ -3,10 +3,13 @@
 {
   imports = [
     # Include the results of the hardware scan.
+    # replace with inputs
+    (inputs.nixopts-search + "/nix/module.nix")
     ./hardware-configuration.nix
     ./sys/docker-compose.nix
     ./sys/postgres.nix
     ./sys/syncthing.nix
+    inputs.windscribe-bin.nixosModules.default # Import the module
   ];
 
   # Bootloader
@@ -68,12 +71,113 @@
   };
 
   # Enable the X11 windowing system.
-  services.xserver.enable = true;
+  # services.xserver.enable = true;
+  services.windscribe.enable = true;
+  # services.freshrss = {
+  #   enable = true;
+  #   virtualHost = "localhost";
+  #   defaultUser = "xam";
+  #   passwordFile = "/run/secrets/freshrss";
+  #   dataDir = "/var/lib/freshrss";
+  #   baseUrl = "https://freshrss.localhost";
+  #   database = { type = "sqlite"; };
+  # };
+  # services.freshrss = {
+  #   enable = true;
+  #   baseUrl = "http://localhost.fresh";
+  #   authType = "none";
+  # };
+  systemd.services.duckdns = {
+    description = "DuckDNS update service";
+    after = [ "network-online.target" "multi-user.target" ];
+    serviceConfig = { ExecStart = "/home/xameer/clone/update-duck.sh"; };
+  };
+
+  systemd.timers.duckdns = {
+    description = "Run DuckDNS update script periodically";
+    timerConfig = {
+      OnBootSec = "5m"; # Start 5 minutes after boot
+      OnUnitActiveSec = "1m"; # Run every hour
+    };
+    wantedBy = [ "timers.target" ];
+  };
+  security.acme = {
+    acceptTerms = true;
+    defaults.email = "jasitis@gmail.com";
+    certs."xameer.duckdns.org" = {
+      dnsProvider = "duckdns";
+      environmentFile = "/home/xameer/clone/duckdns_token";
+      group = "nginx";
+    };
+  };
+  services.nginx = {
+    enable = true;
+    recommendedProxySettings = true;
+    recommendedTlsSettings = true;
+    virtualHosts = {
+      "xameer.duckdns.org" = {
+        useACMEHost = "xameer.duckdns.org";
+        forceSSL = true;
+        locations."/" = { proxyPass = "http://127.0.0.1:8081"; };
+      };
+      ${config.services.nixopts-search.host} = {
+        enableACME = true;
+        #forceSSL = true;
+        addSSL = true;
+        # mut exclus to enableacme
+        #useACMEHost = "localhost";
+        serverAliases = [ "*.localhost" ];
+        acmeRoot = "/var/lib/acme/localhost";
+        locations."/" = { root = "/var/www/localhost/opts"; };
+
+        listen = [
+          # ipv4 loopback
+          {
+            addr = "localhost";
+            port = 8089;
+          }
+          # ipv6 loopback
+          {
+            addr = "::0";
+            port = 8089;
+          }
+        ];
+      };
+    };
+  };
+
+  services.nixopts-search = {
+    enable = true;
+    compression = {
+      brotli.enable = true;
+      gzip.enable = true;
+    };
+    host = "localhost";
+
+    modules.nixos = {
+      title = "NixOS 25.05";
+
+      paths = import (pkgs.path + "/nixos/modules/module-list.nix");
+
+      origins = [{
+        base = pkgs.path + "/nixos/modules";
+        url = "https://github.com/NixOS/nixpkgs/tree/nixos-25.05/nixos/modules";
+      }];
+
+      specialArgs = {
+        inherit pkgs lib;
+        modulesPath = pkgs.path + "/nixos/modules/";
+      };
+    };
+  };
   #services.tailscale.enable = true;
   #Add Tailscale to your active programs.
   #  UDP-GRO-Forwarding
   services.tailscale = {
     enable = true;
+
+    #authKeyFile = "/run/secrets/tailscale_key";
+    extraDaemonFlags = [ "--no-logs-no-support" ];
     useRoutingFeatures =
       "both"; # this could be: "none", "client", "server", "both".
   };
@@ -100,8 +204,34 @@
   services.xserver = {
     layout = "us";
     xkbVariant = "";
+    videoDrivers = [ "nvidia" ];
   };
+  hardware.nvidia = {
+    package = config.boot.kernelPackages.nvidiaPackages.beta;
+    open = true;
+    modesetting.enable = true;
+    powerManagement = {
+      enable = true;
+      finegrained = false;
+    };
+  };
+  hardware.opengl = {
+    enable = true;
+    #driSupport = true;
+    extraPackages = with pkgs; [ libvdpau-va-gl ];
+  };
+  hardware.graphics.extraPackages = with pkgs;
+    [
+      intel-media-driver
+      # NVIDIA is enabled by the NixOS NVIDIA hardware module.
+    ];
 
+  # hardware.nvidia.prime = {
+  #   sync.enable = true;
+  #   intelBusId = "PCI:0:2:0";
+  #   nvidiaBusId = "PCI:1:0:0";
+  # };
+  hardware.graphics.enable = true;
   hardware.pulseaudio.enable = false;
   security.rtkit.enable = true;
   services.pipewire = {
@@ -134,11 +264,14 @@
   #   };
   # };
   users.defaultUserShell = pkgs.zsh;
+  users.users.nginx.extraGroups = [ "acme" ];
   users.users.xameer = {
     isNormalUser = true;
     shell = pkgs.zsh;
     description = "xameer";
-    extraGroups = [ "networkmanager" "wheel" "video" "docker" "podman" ];
+    extraGroups =
+      [ "networkmanager" "wheel" "video" "docker" "podman" "windscribe" ];
+
     packages = with pkgs;
       [
         firefox
@@ -147,7 +280,10 @@
   };
 
   # Allow unfree packages
-  nixpkgs.config.allowUnfree = true;
+  nixpkgs.config = {
+    allowUnfree = true;
+    cudaSupport = true;
+  };
 
   # services.keyd = {
   #   enable = true;
@@ -161,14 +297,33 @@
   #   MatchName=keyd virtual keyboard
   #   AttrKeyboardIntegration=internal
   # '';
-
-  environment.shellInit = let
-    allDicts = pkgs.buildEnv {
-      name = "all-dictionaries";
-      paths = builtins.attrValues pkgs.aspellDicts;
-      pathsToLink = [ "/lib" ];
-    };
-  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+ # Exclude Core Apps From Being Installed.
+ environment.gnome.excludePackages = (with pkgs; [
+  atomix # puzzle game
+  cheese # webcam tool
+  epiphany # web browser
+  evince # document viewer
+  geary # email reader
+  gedit # text editor
+  gnome-characters
+  gnome-music
+  gnome-photos
+  gnome-terminal
+  gnome-tour
+  hitori # sudoku game
+  iagno # go game
+  tali # poker game
+  totem # video player
+]);
+  environment.shellInit =
+    let
+      allDicts = pkgs.buildEnv {
+        name = "all-dictionaries";
+        paths = builtins.attrValues pkgs.aspellDicts;
+        pathsToLink = [ "/lib" ];
+      };
+    in
+    ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
   environment.etc."ssl/certs/mozilla.crt" = {
     source = pkgs.fetchurl {
       url = "http://curl.haxx.se/ca/cacert.pem";
@@ -190,6 +345,8 @@
       (aspellWithDicts (ps: with ps; [ cs en ]))
       unstable.enchant
       nixfmt
+      sysprof
+      #gnomeExtensions.appindicator
       tlp
       powertop
       s-tui
@@ -335,6 +492,8 @@
     dhcpNoBind = true;
     kernel = "https://boot.netboot.xyz";
   };
+  services.sysprof.enable = true;
+  #services.udev.packages = with pkgs; [ gnome.gnome-settings-daemon ];
   networking.firewall = {
     enable = true;
     trustedInterfaces = [ "tailscale0" ];
@@ -358,46 +517,46 @@
     # tcp keep alive is not allowed
     #virtualisation.forwardPorts = [{ from = "host"; host.port = 2222; guest.port = 22; }];
   };
-  systemd.services.tailscale-autoconnect = {
+  # systemd.services.tailscale-autoconnect = {
 
-    description = "Automatic connection to Tailscale";
+  #   description = "Automatic connection to Tailscale";
 
-    # make sure tailscale is running before trying to connect to tailscale
+  #   # make sure tailscale is running before trying to connect to tailscale
 
-    after = [ "network-pre.target" "tailscale.service" ];
+  #   after = [ "network-pre.target" "tailscale.service" ];
 
-    wants = [ "network-pre.target" "tailscale.service" ];
+  #   wants = [ "network-pre.target" "tailscale.service" ];
 
-    wantedBy = [ "multi-user.target" ];
+  #   wantedBy = [ "multi-user.target" ];
 
-    # set this service as a oneshot job
+  #   # set this service as a oneshot job
 
-    serviceConfig.Type = "oneshot";
+  #   serviceConfig.Type = "oneshot";
 
-    # have the job run this shell script
+  #   # have the job run this shell script
 
-    script = with pkgs; ''
+  #   script = with pkgs; ''
 
-      # wait for tailscaled to settle
+  #     # wait for tailscaled to settle
 
-      sleep 2
+  #     sleep 2
 
-      # check if we are already authenticated to tailscale
+  #     # check if we are already authenticated to tailscale
 
-      status="$(${tailscale}/bin/tailscale status -json | ${jq}/bin/jq -r .BackendState)"
+  #     status="$(${tailscale}/bin/tailscale status -json | ${jq}/bin/jq -r .BackendState)"
 
-      if [ $status = "Running" ]; then # if so, then do nothing
+  #     if [ $status = "Running" ]; then # if so, then do nothing
 
-      exit 0
+  #     exit 0
 
-      fi
+  #     fi
 
-      # otherwise authenticate with tailscale
+  #     # otherwise authenticate with tailscale
 
-      ${tailscale}/bin/tailscale up -authkey tskey-examplekeyhere # get this from admin console
+  #     ${tailscale}/bin/tailscale up -authkey tskey-examplekeyhere # get this from admin console
 
-    '';
-  };
+  #   '';
+  # };
   #   services.tt-rss = {
   #   enable = true;
   #   database = {

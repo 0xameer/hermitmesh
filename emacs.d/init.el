@@ -57,6 +57,11 @@
 ;; Produce backtraces when errors occur: can be helpful to diagnose startup issues
 (setq debug-on-error t)
 ;;(setq dired-use-ls-dired nil)
+(setq locale-coding-system 'utf-8)
+(set-terminal-coding-system 'utf-8-unix)
+(set-keyboard-coding-system 'utf-8)
+(set-selection-coding-system 'utf-8)
+(prefer-coding-system 'utf-8)
 
 (setq my/org-agenda-directory "~/org/gtd/")
 ;;(setq wg-session-file "~/.emacs.d/.emacs_workgroups")
@@ -142,6 +147,7 @@
 ;;             (shell-command-to-string
 ;;              "nix eval nixpkgs#emacsPackages.treesit-grammars.with-all-grammars.outPath"))))))
 ;;     (setf treesit-extra-load-path (list nix-treesit-lib-path))))
+;;; default.el
 (setq-default
  inhibit-startup-buffer-menu t
  inhibit-startup-screen t
@@ -185,7 +191,8 @@
  read-process-output-max (* 4 1024 1024)
  process-adaptive-read-buffering nil
 
- auth-sources '("~/.authinfo.gpg")
+ auth-sources '("~/.authinfo.gpg" "~/.local/share/password-store/")
+
 
  ispell-program-name "aspell"
 
@@ -202,10 +209,29 @@
  apropos-do-all t
  )
 
-
-(use-package use-package-ensure-system-package
+;; (auth-source-search
+;;  :host "gitlab.com/api/v4"
+;;  :user "xameer^forge")
+;;(require 'password-menu)
+(use-package embark-consult
   :ensure t
-  )
+  :hook
+  (embark-collect-mode . consult-preview-at-point-mode))
+
+(use-package consult-gh
+  :after consult)
+(use-package consult-gh-forge
+  :after consult-gh
+  :config
+  (consult-gh-forge-mode +1))
+;;; enable embark actions
+(use-package consult-gh-embark
+  :config
+  (consult-gh-embark-mode +1))
+
+;; (use-package use-package-ensure-system-package
+;;   :ensure t
+;;   )
 
 ;;; leader keys ;;
 (use-package remind-bindings   :hook (after-init . remind-bindings-initialise)   :bind (("C-c C-d" . 'remind-bindings-togglebuffer)
@@ -1678,13 +1704,198 @@
   :ensure nil
   :custom
   (explicit-shell-file-name (executable-find "zsh") "Default inferior shell."))
+;; yaml
+;; whitespace cleanup can conflict with other people's IDEs, so don't do it
+(add-hook 'yaml-mode-hook
+          (lambda ()
+            (make-variable-buffer-local 'prelude-clean-whitespace-on-save)
+            (setq prelude-clean-whitespace-on-save nil)
+            (setq yaml-imenu-generic-expression
+                  '((nil  "^\\(:?[0-9a-zA-Z_-]+\\):" 1)))
+            ))
+;;  Jump between section beginning&end, supported by evil-matchit
+(require 'whitespace-cleanup-mode)
+(use-package flycheck-yamllint
+  :ensure t
+  :defer t
+  :init
+  (progn
+    (eval-after-load 'flycheck
+      '(add-hook 'flycheck-mode-hook 'flycheck-yamllint-setup))))
+(use-package yaml
+  :custom
+  (yaml-indent-offset 4)
+  (yaml-indent 4))
 
+(use-package yaml-mode
+  :mode
+  ("\\.yamllint\\'" . yaml-mode)
+  ("\\.style\\'"    . yaml-mode)
+  ("/.clangd\\'"    . yaml-mode)
+  :config
+  ;; (setq yaml-imenu-generic-expression
+  ;;       '((nil  "^\\(:?[0-9a-zA-Z_-]+\\):" 1)))
+  (reformatter-define yamlfmt-format
+    :program "yamlfmt"
+    :args '("-")))
+(use-package yaml-pro
+  :hook
+  (yaml-mode . yaml-pro-mode))
+(use-package cwl-mode
+  :ensure nil)
+
+(use-package flycheck-yamllint
+  :ensure t
+  :defer t
+  :init
+  (progn
+    (eval-after-load 'flycheck
+      '(add-hook 'flycheck-mode-hook 'flycheck-yamllint-setup))))
+;; k8s
+(use-package terraform-mode
+  :ensure t
+  :defer t
+  ;; :mode-hydra
+  ;; ((:title (concat (nerd-icons-icon-for-buffer) " Terraform Commands"))
+  ;;  ("Format"
+  ;;   (("f" terraform-format-buffer))))
+  )
+
+(defun my/k8s-apply ()
+  "Apply current yaml file to the current kubernetes context."
+  (interactive)
+  (let ((default-directory (file-name-directory buffer-file-name)))
+    (compile (format "kubectl apply -f %s" buffer-file-name))))
+
+(defun my/k8s-delete ()
+  "Delete current yaml file to the current kubernetes context."
+  (interactive)
+  (let ((default-directory (file-name-directory buffer-file-name)))
+    (compile (format "kubectl delete -f %s" buffer-file-name))))
+
+;; (setq-default eglot-workspace-configuration
+;;               '(:yaml ( :format (:enable t)
+;;                         :validate t
+;;                         :hover t
+;;                         :completion t
+;;                         ;; :schemas (https://raw.githubusercontent.com/my-user/my-project/project.schema.yml ["project.yml"]
+;;                         ;;                                                                                   https://json.schemastore.org/yamllint.json ["/*.yml"])
+;;                         :schemaStore (:enable t))
+;;                       ;; here other language server configurations
+;;                       ))
+(use-package outline-indent
+  :ensure t
+  :defer t
+  :commands outline-indent-minor-mode
+  ;; :custom
+  ;; (outline-indent-ellipsis " \u25bc")
+  )
+;; haskell
 (require 'eglot)
+(setq ghc-location "/etc/profiles/per-user/xameer/bin/ghc") ;; change as necessary
+;; search within GHC compiler code
+(defun rgrep-ghc (regexp)
+  (interactive (list (progn (grep-compute-defaults) (grep-read-regexp))))
+  (rgrep regexp "*hs" (concat ghc-location "/compiler/")))
+(global-set-key (kbd "M-c") 'rgrep-ghc)
+(defun compile-ghc ()
+  (interactive)
+  (save-some-buffers (not compilation-ask-about-save)
+                     (if (boundp 'compilation-save-buffers-predicate) ;; since Emacs 24.1(?)
+                         compilation-save-buffers-predicate))
+  (let ((compile-command
+         (concat "EXTRA_HC_OPTS=-ferror-spans "
+                 (if (boundp 'ghc-compile)
+                     (concat "cd " ghc-location "; " ghc-compile)
+                   (concat "cd " ghc-location "/ghc; make 2")))))
+    (compilation-start compile-command 'haskell-compilation-mode))
+  (set-buffer "*haskell-compilation*")
+  (setq default-directory ghc-location))
+(defvar ghc-repo-url "https://gitlab.haskell.org/ghc/ghc/")
 
+(defun open-issue-at-point ()
+  (interactive)
+  (browse-url (concat ghc-repo-url "-/issues/" (number-to-string (number-at-point)))))
+
+(defun open-MR-at-point ()
+  (interactive)
+  (browse-url (concat ghc-repo-url "-/merge_requests/" (number-to-string (number-at-point)))))
+
+(defun open-GHC-style-note-at-point ()
+  "Ripgrep a GHC style note at point."
+  (interactive)
+  (let* ((title-in-bracket (prin1-to-string (sexp-at-point)))
+         (title-in-bracket-length (length title-in-bracket))
+         (title (substring title-in-bracket 1 (- title-in-bracket-length 1))))
+    (open-GHC-style-note title)))
+
+(defun open-GHC-style-note (note-str)
+  "Open GHC style a GHC style note"
+  (interactive "MNote name: ")
+  (let* ((pattern (format "Note \\[%s\\]\n~+" (regexp-quote note-str)))
+         (default-directory (project-root (project-current)))
+         (cmd (format "rg -nS --no-heading --multiline -e \"%s\"" pattern))
+         (output (shell-command-to-string cmd)))
+    (if (string-match "^\\([^:\n]+\\):\\([0-9]+\\):" output)
+        (let ((file (match-string 1 output))
+              (line (string-to-number (match-string 2 output))))
+          (find-file (expand-file-name file default-directory))
+          (goto-char (point-min))
+          (forward-line (1- line))
+          (recenter-top-bottom))
+      (message (format "No note found with title: %s" note-str)))))
+(org-link-set-parameters
+ "mr"
+ :follow
+ (lambda (url arg)
+   (browse-url (concat  "https://gitlab.haskell.org/ghc/ghc/-/merge_requests/" url) arg)))
+
+(org-link-set-parameters
+ "t"
+ :follow
+ (lambda (url arg)
+   (browse-url (concat  "https://gitlab.haskell.org/ghc/ghc/-/issues/" url) arg)))
+(require 'hindent)
+(require 'flycheck-haskell)
+;; (let ((my-ghcup-path (expand-file-name "~/.ghcup/bin")))
+;;   (setenv "PATH" (concat my-ghcup-path ":" (getenv "PATH")))
+;;   (add-to-list 'exec-path my-ghcup-path))
+(add-hook 'haskell-mode-hook #'hindent-mode)
+(add-hook 'haskell-mode-hook #'flycheck-haskell-setup)
+(require 'ac-haskell-process) ; if not installed via package.el
+(add-hook 'interactive-haskell-mode-hook 'ac-haskell-process-setup)
+(add-hook 'haskell-interactive-mode-hook 'ac-haskell-process-setup)
+(eval-after-load "auto-complete"
+  '(add-to-list 'ac-modes 'haskell-interactive-mode))
+
+(defun my-haskell-mode-hook ()
+  "hs-lint binding, plus autocompletion and paredit."
+  (local-set-key "\C-cl" 'hs-lint)
+  (setq ac-sources
+        (append '(ac-source-yasnippet
+                  ac-source-abbrev
+                  ac-source-words-in-buffer
+                  my/ac-source-haskell)
+                ac-sources))
+  (dolist (x '(haskell literate-haskell))
+    (add-hook
+     (intern (concat (symbol-name x)
+                     "-mode-hook"))
+     ;;'turn-on-paredit
+     )))
+(require 'company-ghci)
+(require 'company-quickhelp)
+(push 'company-ghci company-backends)
+(add-hook 'haskell-mode-hook 'company-mode)
+;;; To get completions in the REPL
+(add-hook 'haskell-interactive-mode-hook 'company-mode)
+(use-package nix-haskell-mode
+  :hook (haskell-mode . nix-haskell-mode))
 (use-package haskell-mode
   :config
   (setq-default haskell-process-type 'auto)
   (add-hook 'haskell-mode-hook 'haskell-auto-insert-module-template)
+  ;;(add-hook 'haskell-mode-hook 'my-haskell-mode-hook)
   (reformatter-define fourmolu-format
     :program "fourmolu"
     :args `("--stdin-input-file" ,buffer-file-name))
@@ -1694,11 +1905,19 @@
   (add-hook 'haskell-mode-hook 'interactive-haskell-mode)
   (define-key haskell-mode-map (kbd "C-c C-t") 'haskell-mode-show-type-at)
   (define-key haskell-mode-map (kbd "C-c C-l") 'haskell-process-load-file)
-
+  ;; '(progn
+  ;;    (require 'flymake)
+  ;;    (push '("\\.l?hs\\'" flymake-haskell-init) flymake-allowed-file-name-masks)
+  ;;    (add-hook 'haskell-mode-hook 'flymake-haskell-enable)
+  ;;    (add-hook 'haskell-mode-hook 'my-haskell-mode-hook) )
   (setq
    haskell-process-suggest-remove-import-lines t
    haskell-process-auto-import-loaded-modules t
    haskell-process-log t))
+
+(require 'hs-lint)    ;; https://gist.github.com/1241059
+(require 'haskell-ac) ;; https://gist.github.com/1241063
+
 
 (use-package rust-mode
   :config
@@ -1983,6 +2202,9 @@
 ;;   :config
 ;;   (global-dash-fontify-mode))
 
+(use-package nix-haskell-mode
+  :hook (haskell-mode . nix-haskell-mode))
+(require 'haskell-snippets)
 (use-package go-mode
   :config
   (add-hook 'before-save-hook #'gofmt-before-save))
@@ -2005,11 +2227,7 @@
 (use-package ob-python
   :after org
   :commands (org-babel-execute:python))
-(use-package yaml-mode
-  :config
-  (reformatter-define yamlfmt-format
-    :program "yamlfmt"
-    :args '("-")))
+
 (use-package web-mode
   :ensure t
   :config
