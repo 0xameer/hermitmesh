@@ -28,18 +28,19 @@ in
     #"Xcursor.size" = 16;
     #"Xft.dpi" = 172;
   };
-       dconf = {
+  dconf = {
     enable = true;
-    settings = {"org/gnome/shell" = {
-      disable-user-extensions = false;
-      
-      enabled-extensions = with pkgs.gnomeExtensions; [
-        blur-my-shell.extensionUuid
-        gsconnect.extensionUuid
-      ];
+    settings = {
+      # "org/gnome/shell" = {
+      #   disable-user-extensions = false;
+
+      #   enabled-extensions = with pkgs.gnomeExtensions; [
+      #     blur-my-shell.extensionUuid
+      #     gsconnect.extensionUuid
+      #   ];
+      # };
+      "org/gnome/desktop/interface".color-scheme = "prefer-dark";
     };
-  "org/gnome/desktop/interface".color-scheme = "prefer-dark";
-               };
   };
   # FIXME
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
@@ -109,13 +110,18 @@ in
       "*" = {
         extraOptions = {
           # ?
-          AddKeysToAgent = "yes";
+          #AddKeysToAgent = "yes";
           #UseKeychain = "yes";
           IdentitiesOnly = "yes";
         };
       };
     };
   };
+  # services.gnome-keyring =
+  #   {
+  #     enable = true;
+  #     components = [ ssh ];
+  #   };
 
   programs.starship = {
     enable = true;

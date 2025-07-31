@@ -57,7 +57,7 @@ let
       yaml-pro
       yaml
       yaml-mode
-      flycheck-haskell
+
       flycheck-yamllint
       terraform-mode
       outline-indent
@@ -65,7 +65,8 @@ let
       ac-haskell-process
       hindent
       flymake-hlint
-      shm
+      flycheck-haskell
+      #shm
       nix-haskell-mode
       haskell-snippets
       company-ghci

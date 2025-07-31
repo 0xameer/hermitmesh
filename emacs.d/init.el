@@ -2393,8 +2393,8 @@
 
 
 
-(setq haskell-compiler-type 'cabal
-      haskell-process-type 'cabal-repl)
+(setq haskell-compiler-type 'ghc
+      haskell-process-type 'ghci)
 
 (setq-default
  user-full-name "Sameer Gupta"
