@@ -3,7 +3,7 @@ name: Deploy Config
 on:
   push:
     branches:
-      - "main"
+      - "kubernetes-vm"
   check_suite:
     types: [completed]
   workflow_dispatch:
