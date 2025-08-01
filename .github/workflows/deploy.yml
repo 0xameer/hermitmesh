@@ -1,20 +1,49 @@
+name: Deploy Config
+
 on:
-  pull_request:
-  workflow_dispatch:
   push:
     branches:
-      - main
-      - master
-    tags:
-      - v?[0-9]+.[0-9]+.[0-9]+*
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+      - "main"
+  check_suite:
+    types: [completed]
+  workflow_dispatch:
 
 jobs:
-  DeterminateCI:
-    uses: DeterminateSystems/ci/.github/workflows/workflow.yml@main
-    permissions:
-      id-token: write
-      contents: read
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event.check_suite.conclusion == 'success'
+
+    strategy:
+      matrix:
+        machine:
+          - "thinkpad"
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+
+    - name: Tailscale
+      uses: tailscale/github-action@main
+      with:
+        oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+        oauth-secret: ${{ secrets.TS_OAUTH_CLIENT_SECRET }}
+        tags: tag:ci
+
+    - name: Install Nix
+      uses: DeterminateSystems/nix-installer-action@main
+      with:
+        extra-conf: |
+          substituters = https://cache.garnix.io
+          trusted-public-keys = cache.garnix.io:CTFPyKSLcx5RMJKfLo5EEPUObbA78b0YQ2DTCJXqr9g=
+
+    - name: Add thinkpad to known hosts
+      id: ssh-known-hosts
+      run: |
+        mkdir -p ~/.ssh
+        ssh-keyscan ${{ matrix.machine }} >> ~/.ssh/known_hosts
+
+    - name: Build and deploy
+      run: |
+        set -euxo pipefail
+        nix flake check
+        nix run github:serokell/deploy-rs -- --hostname=${{ matrix.machine }}
