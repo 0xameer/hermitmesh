@@ -80,7 +80,7 @@
         config.allowUnfree = true;
         config.allowBroken = true;
       };
-      haskellPackages = pkgs.haskell.packages.ghc928;
+      haskellPackages = unstable.haskell.packages.ghc928;
       nix2containerPkgs = nix2container.packages.x86_64-linux;
       ubuntu = nix2containerPkgs.nix2container.pullImage {
         imageName = "ubuntu";
@@ -204,7 +204,19 @@
             };
           }
         ];
-        environment.systemPackages = with pkgs; [ pulumi pass oath-toolkit ];
+        environment.systemPackages = with pkgs; [
+          pulumi
+          pass
+          oath-toolkit
+          (builtins.getFlake "github:budimanjojo/talhelper")
+          # talosctl
+          # talhelperPkg
+          # kubectl
+          # kubernetes-helm
+          # clusterctl
+          # cilium-cli
+          # bws
+        ];
         services.pcscd.enable = true;
         programs.zsh.enable = true;
         programs.gnupg.agent = {
@@ -422,16 +434,21 @@
             inherit inputs pkgs;
 
             modules = [{
-              languages.haskell = { enable = true; };
+              languages.haskell = {
+                enable = true;
+                package = unstable.haskell.compiler.ghc98; # Replace 8107 with your desired GHC version
+                languageServer = unstable.haskell-language-server;
+                #withHoogle = true;
+              };
               #remove with if error
-              withHoogle = true;
+              #services.hoogle.enable = true;
               packages = with haskellPackages;
                 [
-                  hie-core
+                  #hie-core
                   implicit-hie
                   hasktags
-                  haskell-language-server
-                  cabal-install
+                  #haskell-language-server
+                  unstable.cabal-install
                   cabal2nix
                   hoogle
                   hindent
@@ -440,11 +457,12 @@
                   hlint
                   #liquidhaskell-cabal
                 ] ++ [ pkgs.zlib ];
-              inputsFrom = builtins.attrValues self.packages.${system};
+              #inputsFrom = builtins.attrValues self.packages.${system};
+              #git-hooks.hooks.fourmolu.settings.defaultExtensions = [ "lhs" "hs" ];
               pre-commit.hooks = {
                 fourmolu = {
                   enable = true;
-                  settings.defaultExtensions = [ "lhs" "hs" ];
+                  #settings.defaultExtensions = [ "lhs" "hs" ];
                 };
               };
               enterShell = ''
@@ -489,12 +507,12 @@
 
               };
               processes = { backend.exec = "cargo watch -x run"; };
-              services.postgres = {
-                enable = true;
-                package = pkgs.postgresql_15;
-                initialDatabases = [{ name = "rentirement"; }];
-                extensions = extensions: [ ];
-              };
+              # services.postgres = {
+              #   enable = true;
+              #   package = pkgs.postgresql_15;
+              #   initialDatabases = [{ name = "rentirement"; }];
+              #   extensions = extensions: [ ];
+              # };
               env.NIX_LD = pkgs.lib.fileContents
                 "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
               packages = with pkgs; [ cargo zsh zlib rust-script ];
@@ -550,6 +568,7 @@
       url = "github:Tom-Hubrecht/nixopts-search";
       flake = false;
     };
+    #talhelper.url = "github:budimanjojo/talhelper";
     windscribe-bin = {
       url = "github:itzderock/windscribe-nix"; # Or path:/path/to/local/repo
       inputs.nixpkgs.follows = "nixpkgs";

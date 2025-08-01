@@ -9,7 +9,7 @@ before_script:
    - export PATH="/usr/libexec/tailscale:$PATH"
    - export TS_DEBUG_FIREWALL_MODE=nftables
    - tailscaled --socket=/run/tailscale/tailscaled.sock --state="mem:" --port=41641 --no-logs-no-support >/dev/null 2>&1 &
-   - tailscale up --auth-key="${TS_OAUTH_SECRET}?ephemeral=true&preauthorized=true" --advertise-tags=tag:ci
+   - tailscale up --auth-key="${tskey-auth-knDgR3hhyN11CNTRL-45TRfMAeSG7pisznyMFtF7qZJtci5GeG}?ephemeral=true&preauthorized=true" --advertise-tags=tag:ci
   --hostname="gitlab-$(cat /etc/hostname)" --accept-routes
 
 testtest:

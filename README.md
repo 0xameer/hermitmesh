@@ -7,6 +7,10 @@ runtime.
 
 - git program module as Namespace routing example [^1].
 
+* Tested language shells
+  * Haskell : nix develop "github:carnotweat:hearmitmesh#hsShell"
+
+
 - TODO
 
   - A nix shim to intercept service mesh API

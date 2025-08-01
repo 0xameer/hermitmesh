@@ -53,6 +53,7 @@
   networking.wireless = { enable = false; };
 
   networking.networkmanager.enable = true;
+  #  services.wg-netmanager.enable = true;
   #networking.nameservers = [ "8.8.8.8" "9.9.9.9" ];
   time.timeZone = "Asia/Kolkata";
 
@@ -270,7 +271,7 @@
     shell = pkgs.zsh;
     description = "xameer";
     extraGroups =
-      [ "networkmanager" "wheel" "video" "docker" "podman" "windscribe" ];
+      [ "networkmanager" "wheel" "video" "docker" "podman" "windscribe" "readarr" ];
 
     packages = with pkgs;
       [
@@ -517,6 +518,25 @@
     # tcp keep alive is not allowed
     #virtualisation.forwardPorts = [{ from = "host"; host.port = 2222; guest.port = 22; }];
   };
+  services.transmission = {
+    enable = true; #Enable transmission daemon
+    openRPCPort = true; #Open firewall for RPC
+    settings = {
+      #Override default settings
+      rpc-bind-address = "0.0.0.0"; #Bind to own IP
+      rpc-whitelist = "127.0.0.1,10.0.0.1"; #Whitelist your remote machine (10.0.0.1 in this example)
+    };
+  };
+  services.undervolt.turbo = 1;
+  #services.hoogle.enable = true;
+  services.readarr.enable = true;
+  services.readarr.settings = {
+    port = 8787;
+    dataDir = "/var/lib/readarr";
+    user = "readarr";
+    group = "readarr";
+  };
+
   # systemd.services.tailscale-autoconnect = {
 
   #   description = "Automatic connection to Tailscale";
