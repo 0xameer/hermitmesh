@@ -8,8 +8,13 @@ runtime.
 - git program module as Namespace routing example [^1].
 
 * Tested language shells
-  * Haskell : nix develop "github:carnotweat:hearmitmesh#hsShell"
+  * Haskell :
 
+  ```
+  nix develop "github:carnotweat:hearmitmesh" --no-pure-eval --no-write-lock-file #hsShell
+```
+
+<!-- or equivalent in envrc file direnv -->
 
 - TODO
 
