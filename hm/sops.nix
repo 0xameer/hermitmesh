@@ -3,7 +3,7 @@
 
   sops = {
     gnupg = {
-      home = "~/.gnupg";
+      #home = "~/.gnupg";
       sshKeyPaths = [ ];
     };
     defaultSymlinkPath = "/run/user/1000/secrets";

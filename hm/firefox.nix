@@ -224,6 +224,7 @@ in
         # These are free, and work completely fine
         privacy-badger
         ublock-origin
+        floccus
         darkreader
         wayback-machine
         browserpass

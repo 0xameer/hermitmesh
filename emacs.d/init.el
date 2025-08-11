@@ -2,7 +2,7 @@
 ;;; -*- lexical-binding: t -*-
 
 ;; Copyright (C) 2024   Tristan de Cacqueray
-
+;; Modded by 0xameer
 ;; This file is NOT part of Emacs.
 
 ;; This  program is  free  software; you  can  redistribute it  and/or
@@ -213,6 +213,13 @@
 ;;  :host "gitlab.com/api/v4"
 ;;  :user "xameer^forge")
 ;;(require 'password-menu)
+;; methodologies
+;;(require 'magit-todos)
+(require 'kanban)
+(require org-kanban)
+(use-package magit-todos
+  :after magit
+  :config (magit-todos-mode 1))
 (use-package embark-consult
   :ensure t
   :hook
@@ -1792,7 +1799,7 @@
   )
 ;; haskell
 (require 'eglot)
-(setq ghc-location "/etc/profiles/per-user/xameer/bin/ghc") ;; change as necessary
+;;(setq ghc-location "/etc/profiles/per-user/xameer/bin/ghc") ;; change as necessary
 ;; search within GHC compiler code
 (defun rgrep-ghc (regexp)
   (interactive (list (progn (grep-compute-defaults) (grep-read-regexp))))
@@ -2460,6 +2467,7 @@
 (require 'my-tailmacs)
 (require 'ya-org-capture)
 (require 'bannedit)
+(require ' ry-org-scrum)
 ;;(require 'eglot-ltex)
 ;;(require 'blog)
 ;;uncomment on debug

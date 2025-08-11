@@ -1,4 +1,4 @@
-{ config, lib, pkgs, callPackage, ... }:
+{ inputs, config, lib, pkgs, callPackage, ... }:
 let
   name = [ "xameer" "carnotweat" ];
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
@@ -8,7 +8,7 @@ in
 
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
-  imports = [ ./hm ];
+  imports = [ ./hm inputs.sops-nix.homeManagerModules.sops ];
   home.sessionVariables = rec {
     SHELL = "zsh";
     EDITOR = "${pkgs.emacs-nox} -nw -a \\ \\";
@@ -22,6 +22,24 @@ in
     # PGPASSWORD = POSTGRES_PASSWORD;
     # PGHOST = POSTGRES_HOST;
     # PGPORT = POSTGRES_PORT;
+  };
+  # secrets sops socket
+  sops = {
+    defaultSopsFile = /home/xameer/clone/dot/secrets.yaml;
+    defaultSopsFormat = "yaml";
+    defaultSymlinkPath = "/run/user/1000/secrets";
+    defaultSecretsMountPoint = "/run/user/1000/secrets.d";
+    secrets = {
+      gitlab_runner_token = {
+        # sopsFile = ./secrets.yml.enc; # optionally define per-secret files
+        path = "${config.sops.defaultSymlinkPath}/gitlab_runner_token";
+      };
+    };
+    age = {
+      sshKeyPaths = [ "/home/xameer/.ssh/id_ed25519" ];
+      keyFile = "/home/xameer/.config/sops/age/keys.txt";
+      generateKey = true;
+    };
   };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
@@ -189,7 +207,8 @@ in
       personal-cipher-preferences = "AES256 AES192 AES";
       personal-digest-preferences = "SHA512 SHA384 SHA256";
       personal-compress-preferences = "ZLIB BZIP2 ZIP Uncompressed";
-      default-preference-list = "SHA512 SHA384 SHA256 AES256 AES192 AES ZLIB BZIP2 ZIP Uncompressed";
+      default-preference-list =
+        "SHA512 SHA384 SHA256 AES256 AES192 AES ZLIB BZIP2 ZIP Uncompressed";
       cert-digest-algo = "SHA512";
       s2k-digest-algo = "SHA512";
       s2k-cipher-algo = "AES256";

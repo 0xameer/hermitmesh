@@ -1,4 +1,4 @@
-{ inputs, unstable, lib, config, pkgs, callPackage, ... }:
+{ inputs, sops, unstable, lib, config, pkgs, callPackage, ... }:
 
 {
   imports = [
@@ -8,7 +8,7 @@
     ./hardware-configuration.nix
     ./sys/docker-compose.nix
     ./sys/postgres.nix
-    ./sys/syncthing.nix
+    ./sys/syncthing-ci.nix
     inputs.windscribe-bin.nixosModules.default # Import the module
   ];
 
@@ -48,7 +48,7 @@
     #   "nix-on-droid.cachix.org-1:56snoMJTXmE7wm+67YySRoTY64Zkivk9RT4QaKYgpkE=" # <---
     # ];
   };
-
+  #networking.resolvconf.dnsExtensionMechanism = false;
   networking.hostName = "thinkpad"; # Define your hostname.
   networking.wireless = { enable = false; };
 
@@ -271,7 +271,7 @@
     shell = pkgs.zsh;
     description = "xameer";
     extraGroups =
-      [ "networkmanager" "wheel" "video" "docker" "podman" "windscribe" "readarr" ];
+      [ "networkmanager" "wheel" "video" "docker" "podman" "windscribe" ];
 
     packages = with pkgs;
       [
@@ -398,6 +398,14 @@
       # here, NOT in environment.systemPackages
 
     ];
+  # fix interface names
+  # programs.captive-browser = {
+  #   enable = true;
+  #   # after plugging router
+  #   #bindInterface = true;
+  #   #interface = "wlp2s0";
+  # };
+
   programs.mosh = {
     enable = true;
     openFirewall = true;
@@ -420,6 +428,7 @@
     registries = ['docker.io']
   '';
   virtualisation.containers.enable = true;
+
   virtualisation.docker = {
     enable = true;
     extraPackages = [ pkgs.openssh ];
@@ -519,23 +528,24 @@
     #virtualisation.forwardPorts = [{ from = "host"; host.port = 2222; guest.port = 22; }];
   };
   services.transmission = {
-    enable = true; #Enable transmission daemon
-    openRPCPort = true; #Open firewall for RPC
+    enable = true; # Enable transmission daemon
+    openRPCPort = true; # Open firewall for RPC
     settings = {
       #Override default settings
-      rpc-bind-address = "0.0.0.0"; #Bind to own IP
-      rpc-whitelist = "127.0.0.1,10.0.0.1"; #Whitelist your remote machine (10.0.0.1 in this example)
+      rpc-bind-address = "0.0.0.0"; # Bind to own IP
+      rpc-whitelist =
+        "127.0.0.1,10.0.0.1"; # Whitelist your remote machine (10.0.0.1 in this example)
     };
   };
   services.undervolt.turbo = 1;
   #services.hoogle.enable = true;
   services.readarr.enable = true;
-  services.readarr.settings = {
-    port = 8787;
-    dataDir = "/var/lib/readarr";
-    user = "readarr";
-    group = "readarr";
-  };
+  # services.readarr.settings = {
+  #   port = 8787;
+  #   #dataDir = "/var/lib/readarr";
+  #   user = "readarr";
+  #   #group = "readarr";
+  # };
 
   # systemd.services.tailscale-autoconnect = {
 
@@ -637,7 +647,8 @@
     pinentry = pkgs.pinentry-gnome3;
     guiSupport = false;
   };
-  services.thermald.enable = true;
+  ### fix me
+  #services.thermald.enable = true;
   # services.tlp = {
   #   settings = {
   #     CPU_BOOST_ON_AC = 1;
@@ -646,66 +657,66 @@
   #     CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
   #   };
   # };
-  services.tlp = {
-    #enable = true;
-    settings = {
-      PLATFORM_PROFILE_ON_AC = "performance";
-      PLATFORM_PROFILE_ON_BAT = "balanced";
-      CPU_SCALING_GOVERNOR_ON_AC = "performance";
-      CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
-      CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
-      CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
-      CPU_BOOST_ON_AC = 1;
-      CPU_BOOST_ON_BAT = 0;
-      CPU_MAX_PERF_ON_AC = 100;
-      CPU_MIN_PERF_ON_AC = 0;
-      CPU_MAX_PERF_ON_BAT = 30;
-      CPU_MIN_PERF_ON_BAT = 0;
-      CPU_DRIVER_OPMODE_ON_AC = "active";
-      CPU_DRIVER_OPMODE_ON_BAT = "active";
-      STOP_CHARGE_THRESH_BAT1 = 80;
-      USB_AUTOSUSPEND = 0;
-      USB_BLACKLIST_WWAN = 1;
-      WIFI_PWR_ON_AC = "off";
-      WIFI_PWR_ON_BAT = "off";
-      RESTORE_DEVICE_STATE_ON_STARTUP = 0;
-      USB_ALLOWLIST = "46d:c07e"; # Logitech mouse
-      USB_EXCLUDE_BTUSB = 1;
-      USB_EXCLUDE_PHONE = 1;
-      #RUNTIME_PM_BLACKLIST = "46d:c07e";
-    };
+  # services.tlp = {
+  #   #enable = true;
+  #   settings = {
+  #     PLATFORM_PROFILE_ON_AC = "performance";
+  #     PLATFORM_PROFILE_ON_BAT = "balanced";
+  #     CPU_SCALING_GOVERNOR_ON_AC = "performance";
+  #     CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
+  #     CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
+  #     CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
+  #     CPU_BOOST_ON_AC = 1;
+  #     CPU_BOOST_ON_BAT = 0;
+  #     CPU_MAX_PERF_ON_AC = 100;
+  #     CPU_MIN_PERF_ON_AC = 0;
+  #     CPU_MAX_PERF_ON_BAT = 30;
+  #     CPU_MIN_PERF_ON_BAT = 0;
+  #     CPU_DRIVER_OPMODE_ON_AC = "active";
+  #     CPU_DRIVER_OPMODE_ON_BAT = "active";
+  #     STOP_CHARGE_THRESH_BAT1 = 80;
+  #     USB_AUTOSUSPEND = 0;
+  #     USB_BLACKLIST_WWAN = 1;
+  #     WIFI_PWR_ON_AC = "off";
+  #     WIFI_PWR_ON_BAT = "off";
+  #     RESTORE_DEVICE_STATE_ON_STARTUP = 0;
+  #     USB_ALLOWLIST = "46d:c07e"; # Logitech mouse
+  #     USB_EXCLUDE_BTUSB = 1;
+  #     USB_EXCLUDE_PHONE = 1;
+  #     #RUNTIME_PM_BLACKLIST = "46d:c07e";
+  #   };
 
-    # extraConfig = ''
-    #   USB_AUTOSUSPEND=0
-    # '';
-  };
+  # extraConfig = ''
+  #   USB_AUTOSUSPEND=0
+  # '';
+  #  };
 
-  system.activationScripts.cpu-frequency-set =
-    let max-freq = 75; # 100 = the maximum capacity of my CPU
-    in lib.mkIf (max-freq != null) {
-      text = ''
-        max_perf_pct=/sys/devices/system/cpu/intel_pstate/max_perf_pct
-        value=${toString max-freq}
-        if [[ -f $max_perf_pct ]]; then
-          echo $value > $max_perf_pct
-        fi
-      '';
-      deps = [ ];
-    };
+  # system.activationScripts.cpu-frequency-set =
+  #   let max-freq = 75; # 100 = the maximum capacity of my CPU
+  #   in lib.mkIf (max-freq != null) {
+  #     text = ''
+  #       max_perf_pct=/sys/devices/system/cpu/intel_pstate/max_perf_pct
+  #       value=${toString max-freq}
+  #       if [[ -f $max_perf_pct ]]; then
+  #         echo $value > $max_perf_pct
+  #       fi
+  #     '';
+  #     deps = [ ];
+  #   };
 
   #powerManagement.cpuFreqGovernor = "schedutil";
   ### Intel
   hardware.intel-gpu-tools.enable = true;
 
   ### NixOS power management
-  powerManagement = {
-    enable = true;
-    #cpufreq.min = 800000;
-    #cpufreq.max = 2200000;
-    powertop.enable = true;
-    #powerUpCommands =
-    cpuFreqGovernor = "schedutil"; # power, performance, ondemand
-  };
+  # powerManagement = {
+  #   enable = true;
+  #   #cpufreq.min = 800000;
+  #   #cpufreq.max = 2200000;
+  #   powertop.enable = true;
+  #   #powerUpCommands =
+  #   cpuFreqGovernor = "schedutil"; # power, performance, ondemand
+  # };
 
   hardware.system76.power-daemon.enable = true;
 

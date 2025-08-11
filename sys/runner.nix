@@ -1,6 +1,6 @@
 # An opinonated Gitlab-runner, that allows for nix builds (with caching)
 # on NixOS build machines
-{ config, pkgs, lib, ... }:
+{ inputs, config, pkgs, lib, ... }:
 with lib;
 let
   cfg = config.services.gitlab-runner2;
@@ -26,7 +26,8 @@ let
     ${pkgs.nix}/bin/nix-channel --update nixpkgs
 
   '';
-in {
+in
+{
   options.services.gitlab-runner2 = {
     enable = lib.mkEnableOption "Gitlab Runner";
     registrationConfigFile = lib.mkOption {
@@ -38,8 +39,10 @@ in {
            gitlab-runner register --help
 
         One that you probably want to set is
-        CI_SERVER_URL=<CI server URL>
-        REGISTRATION_TOKEN=<registration secret>
+        CI_SERVER_URL=gitlab.com
+        sops.secrets.REGISTRATION_TOKEN= { sopsFile = ./secrets.yaml;
+                                         path = "${config.sops.defaultSymlinkPath}/gitlab_runner_token";
+                                         };
 
       '';
       type = lib.types.path;

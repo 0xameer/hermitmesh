@@ -67,6 +67,14 @@ let
       flymake-hlint
       flycheck-haskell
       #shm
+      pcre2el
+      async
+      dash
+      hl-todo
+      flycheck-hl-todo
+      kanban
+      org-scrum
+      org-kanban
       nix-haskell-mode
       haskell-snippets
       company-ghci

@@ -4,6 +4,8 @@
     ./firefox.nix
     ./emacs.nix
     ./git.nix
+    ./htop.nix
+    #./syncthing.nix
     ./tmux.nix
     ./zsh.nix
     ./eza.nix

@@ -19,6 +19,7 @@
     , home-manager
     , nur
     , fenix
+    , nix-on-droid
     , emacs-overlay
     , pre-commit-hooks
     , nixgl
@@ -146,9 +147,8 @@
         services.gitlab-runner2.enable = true;
         services.gitlab-runner2.registrationConfigFile =
           "/var/lib/secrets/runner";
-        #
-        #   sops.secrets.k3s_token = { sopsFile = .secrets.yaml; };
-        sops.secrets.k3s_token = { sopsFile = ./../secrets.yaml; };
+
+        sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
 
         services.k3s = {
           enable = true;
@@ -305,6 +305,37 @@
             })
           ];
         };
+        # Phone
+        droid = nix-on-droid.lib.nixOnDroidConfiguration {
+          modules = [
+            ./nix-on-droid.nix
+
+            # list of extra modules for Nix-on-Droid system
+            # { nix.registry.nixpkgs.flake = nixpkgs; }
+            # ./path/to/module.nix
+
+            # or import source out-of-tree modules like:
+            # flake.nixOnDroidModules.module
+          ];
+
+          # list of extra special args for Nix-on-Droid modules
+          extraSpecialArgs = {
+            # rootPath = ./.;
+          };
+
+          # set nixpkgs instance, it is recommended to apply `nix-on-droid.overlays.default`
+          pkgs = import nixpkgs {
+            system = "aarch64-linux";
+
+            overlays = [
+              nix-on-droid.overlays.default
+              # add other overlays
+            ];
+          };
+
+          # set path to home-manager flake
+          home-manager-path = home-manager.outPath;
+        };
 
         # HOST
         thinkpad = nixpkgs.lib.nixosSystem {
@@ -401,6 +432,9 @@
           # };
           # git-flow does nothing like that.
           #  dot-sync linear, cleaner commit history without merge commits.
+          # droid = pkgs.mkShellNoCC {
+          #   #writescriptbin
+          # };
           dot = pkgs.mkShellNoCC {
             buildInputs = with pkgs; [
               (writeScriptBin "dot-clean" ''
@@ -420,7 +454,7 @@
               '')
               (writeScriptBin "dot-apply" ''
                 if test $(uname -s) == "Linux"; then
-                  sudo nixos-rebuild switch --flake .#
+                  sudo nixos-rebuild switch --flake .# --impure
                 fi
                 if test $(uname -s) == "Darwin"; then
                   nix build "./#darwinConfigurations.$(hostname | cut -f1 -d'.').system"
@@ -436,7 +470,8 @@
             modules = [{
               languages.haskell = {
                 enable = true;
-                package = unstable.haskell.compiler.ghc98; # Replace 8107 with your desired GHC version
+                package =
+                  unstable.haskell.compiler.ghc98; # Replace 8107 with your desired GHC version
                 languageServer = unstable.haskell-language-server;
                 #withHoogle = true;
               };
@@ -454,6 +489,14 @@
                   hindent
                   stylish-haskell
                   #stack
+                  cabal2nix
+                  #project modules
+                  #base
+                  random
+                  tasty-bench
+                  tasty-discover
+                  tasty
+                  #hackage modules need be loeaded
                   hlint
                   #liquidhaskell-cabal
                 ] ++ [ pkgs.zlib ];
@@ -465,9 +508,9 @@
                   #settings.defaultExtensions = [ "lhs" "hs" ];
                 };
               };
+              # loading of direnv doesn't complete with this
               enterShell = ''
-                echo http://127.0.0.1:8888
-                 hoogle serve -p 8888 --local
+                export LD_LIBRARY_PATH=${pkgs.zlib}/lib:$LD_LIBRARY_PATH
               '';
             }];
           };
@@ -563,6 +606,12 @@
     sops-nix = {
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    nix-on-droid = {
+      url = "github:nix-community/nix-on-droid/release-24.05";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
     };
     nixopts-search = {
       url = "github:Tom-Hubrecht/nixopts-search";
