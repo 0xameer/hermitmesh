@@ -47,6 +47,8 @@ let
     (with epkgs.melpaPackages; [
       pdf-tools
       aio
+      jupyter
+      ob-ipython
       #secrets
       password-menu
       consult-gh
@@ -57,7 +59,7 @@ let
       yaml-pro
       yaml
       yaml-mode
-
+      org-web-tools
       flycheck-yamllint
       terraform-mode
       outline-indent

@@ -451,6 +451,22 @@
         "type": "github"
       }
     },
+    "ihaskell": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1754608324,
+        "narHash": "sha256-aa9HYhq/424B9yZy2pw6NH9Dw5HTqB2tlY2x3O49WmA=",
+        "owner": "IHaskell",
+        "repo": "IHaskell",
+        "rev": "67328b76576f909c89e72139e3af815e5b982df4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "IHaskell",
+        "repo": "IHaskell",
+        "type": "github"
+      }
+    },
     "impermanence": {
       "locked": {
         "lastModified": 1737831083,
@@ -1049,6 +1065,7 @@
         "emacs-overlay": "emacs-overlay",
         "fenix": "fenix",
         "home-manager": "home-manager",
+        "ihaskell": "ihaskell",
         "impermanence": "impermanence",
         "init-freedom": "init-freedom",
         "nix-on-droid": "nix-on-droid",

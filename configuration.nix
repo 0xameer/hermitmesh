@@ -347,6 +347,12 @@
       unstable.enchant
       nixfmt
       sysprof
+      joplin-desktop
+      multimarkdown
+      nix-index
+      osquery
+      vllm
+      #snowflake-connector-python
       #gnomeExtensions.appindicator
       tlp
       powertop
@@ -389,7 +395,7 @@
   programs.localsend.openFirewall = true;
   programs.extra-container.enable = true;
   programs.nix-ld.enable = true;
-
+  programs.nix-ld.package = nix-ld-rs;
   programs.nix-ld.libraries = with pkgs;
     [
 
@@ -451,6 +457,10 @@
   # port binding
   # (elemAt config.services.sftpgo.settings.httpd.bindings 0).port
 
+  # services.waagent.enable = true;
+  # services.waagent.provisioning.enable = true;
+  # services.waagent.resourceDisk.format = "ext4";
+  # services.waagent.resourceDisk.mountPoint = "/mnt/data";
   # services.k3s = {
   #   enable = true;
   #   serverAddr = "https://srv-cloud-0:6443";

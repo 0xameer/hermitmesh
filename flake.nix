@@ -138,16 +138,21 @@
         users.users.test.extraGroups = [ "wheel" ];
         security.sudo.wheelNeedsPassword = false;
       };
-      nixosModules.vm = { inputs, config, ... }: {
+      nixosModules.vm = { inputs, unstable, config, ... }: {
 
         # # Make VM output to the terminal instead of a separate window
         # virtualisation.vmVariant.virtualisation.graphics = false;
         system.stateVersion = "25.05";
-        imports = [ ./sys/runner.nix inputs.sops-nix.nixosModules.sops ];
+        imports = [
+          ./sys/runner.nix
+          ./sys/monitor.nix
+          inputs.sops-nix.nixosModules.sops
+        ];
+        #configFile = /etc/gitlab-runner/config.toml;
         services.gitlab-runner2.enable = true;
         services.gitlab-runner2.registrationConfigFile =
-          "/var/lib/secrets/runner";
-
+          /etc/gitlab-runner/config.toml;
+        systemd.services.gitlab-runner.path = [ "/run/wrappers" ];
         sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
 
         services.k3s = {
@@ -208,7 +213,7 @@
           pulumi
           pass
           oath-toolkit
-          (builtins.getFlake "github:budimanjojo/talhelper")
+          #(builtins.getFlake "github:budimanjojo/talhelper")
           # talosctl
           # talhelperPkg
           # kubectl
@@ -267,7 +272,7 @@
       nixosConfigurations = {
         linuxVM = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
-          specialArgs = { inherit inputs sops-nix nix2container; };
+          specialArgs = { inherit unstable inputs sops-nix nix2container; };
           modules = [
             self.nixosModules.base
             self.nixosModules.vm
@@ -464,6 +469,50 @@
 
             ];
           };
+          pyShell = devenv.lib.mkShell {
+            inherit inputs pkgs;
+
+            modules = [{
+              languages.python = {
+                enable = true;
+                uv = {
+                  enable = true;
+                  sync.enable = true;
+                };
+                venv = {
+                  enable = true;
+                  #requirements =
+                };
+              };
+
+              packages = with pkgs;
+                [
+                  (python3.withPackages (ps:
+                    with ps; [
+                      wheel # for building pip packages
+                      jupyter
+                      pip
+                      snowflake-connector-python
+                    ]))
+                ];
+              # pre-commit
+
+              enterShell = ''
+                 export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
+                NIX_LD_LIBRARY_PATH = lib.makeLibraryPath [ stdenv.cc.cc openssl zlib ];
+                         #LD_LIBRARY_PATH=${pkgs.zlib}/lib:$LD_LIBRARY_PATH
+
+                       #   export
+                       #   PIP_PREFIX=$(pwd)/_build/pip_packages #Dir where built packages are stored
+                       # export PYTHONPATH="$PIP_PREFIX/${pkgs.python3.sitePackages}:$PYTHONPATH"
+                       # export PATH="$PIP_PREFIX/bin:$PATH"
+                       # unset SOURCE_DATE_EPOCH
+
+              '';
+
+            }];
+          };
+
           hsShell = devenv.lib.mkShell {
             inherit inputs pkgs;
 
@@ -482,6 +531,11 @@
                   #hie-core
                   implicit-hie
                   hasktags
+                  hspec-expectations
+                  hspec-formatter-github
+                  hspec-need-env
+                  hspeck-setup
+                  hspeck-golden
                   #haskell-language-server
                   unstable.cabal-install
                   cabal2nix
@@ -490,8 +544,11 @@
                   stylish-haskell
                   #stack
                   cabal2nix
+                  summoner-tui
+                  turtle
                   #project modules
                   #base
+                  extensions
                   random
                   tasty-bench
                   tasty-discover
@@ -563,17 +620,17 @@
                 "${pkgs.lib.makeLibraryPath neededPkgs}";
               enterShell = ''
                 shellhook = "
-                                 RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
-                                 RUST_BACKTRACE=full;
-                                 exec zsh
-                                 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${
-                                   pkgs.lib.makeLibraryPath [
-                                     #alsaLib
-                                   ]
-                                 }"
-                                  LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
+                                     RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
+                                     RUST_BACKTRACE=full;
+                                     exec zsh
+                                     export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${
+                                       pkgs.lib.makeLibraryPath [
+                                         #alsaLib
+                                       ]
+                                     }"
+                                      LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
 
-                                  ";
+                                      ";
               '';
               #enterTest = "";
             }];
@@ -666,6 +723,8 @@
       # to avoid problems caused by different versions of nixpkgs.
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    ihaskell.url = "github:IHaskell/IHaskell";
+    ihaskell.flake = false;
     nur.url = "github:nix-community/NUR";
     devshell = {
       url = "github:numtide/devshell";

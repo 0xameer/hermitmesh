@@ -215,8 +215,9 @@
 ;;(require 'password-menu)
 ;; methodologies
 ;;(require 'magit-todos)
+(require 'dash)
 (require 'kanban)
-(require org-kanban)
+;;(require org-kanban)
 (use-package magit-todos
   :after magit
   :config (magit-todos-mode 1))
@@ -1081,6 +1082,7 @@
   :custom
   (counsel-dash-browser-func 'eww-browse-url))
 
+(require 'org-web-tools)
 
 (use-package eww
   :ensure-system-package gzip
@@ -1280,6 +1282,7 @@
    (shell . t)
    (nix . t)
    (python . t)
+   (jupyter . t)
    (haskell . t)
    ))
 
@@ -2467,7 +2470,8 @@
 (require 'my-tailmacs)
 (require 'ya-org-capture)
 (require 'bannedit)
-(require ' ry-org-scrum)
+;; error cache must be active
+;;(require ' ry-org-scrum)
 ;;(require 'eglot-ltex)
 ;;(require 'blog)
 ;;uncomment on debug
