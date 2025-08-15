@@ -1,12 +1,14 @@
 { config, pkgs, ... }:
 
 {
+  #                                           . "/etc/profiles/per-user/xameer/etc/profile.d/hm-session-vars.sh"
   home.packages = with pkgs; [ thefuck jump busybox ];
   programs.zsh = {
     enable = true;
     # sessionVariables = {
     #   SSH_AUTH_SOCK = "$(gpgconf --list-dirs agent-ssh-socket)";
     # };
+    sessionVariables = { EDITOR = "emacs"; };
     enableAutosuggestions = true;
     enableCompletion = true;
     #enableGlobalCompInit = false;

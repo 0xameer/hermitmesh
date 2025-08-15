@@ -1,0 +1,58 @@
+#### AGE FUNCTIONS ######
+# Function to set up Age key for SOPS
+setup_sops_age_key() {
+  # Use the RAM disk mount point set up in fstab
+  TEMP_AGE_DIR="$HOME/.config/sops/age"
+  TEMP_AGE_KEY_FILE="${TEMP_AGE_DIR}/keys.txt"
+
+  # Ensure the mount point is actually mounted
+  if ! mount | grep -q "$TEMP_AGE_DIR"; then
+    echo "Warning: RAM disk at $TEMP_AGE_DIR is not mounted"
+    # Fall back to regular tmp directory if RAM disk not available
+    TEMP_AGE_DIR="/tmp/${USER}_age_keys"
+    TEMP_AGE_KEY_FILE="${TEMP_AGE_DIR}/keys.txt"
+    mkdir -p "$TEMP_AGE_DIR"
+    chmod 700 "$TEMP_AGE_DIR"
+  fi
+
+  # Check if we need to create the key file
+  if [[ ! -f "$TEMP_AGE_KEY_FILE" ]]; then
+    # Create Age key file from SSH key
+    SSH_KEY="$HOME/.ssh/id_ed25519"
+    if [[ -f "$SSH_KEY" ]]; then
+    # Check if key requires a passphrase
+        if [[ -n "$(ssh-keygen -y -f "$SSH_KEY" -P "" 2>&1 | grep -i passphrase)" ]]; then
+          # Key has passphrase
+          echo "Enter passphrase for SSH key $SSH_KEY:"
+          read -s SSH_TO_AGE_PASSPHRASE;export SSH_TO_AGE_PASSPHRASE
+          ssh-to-age -private-key -i "$SSH_KEY" -o "$TEMP_AGE_KEY_FILE" >/dev/null 2>&1
+          unset SSH_TO_AGE_PASSPHRASE
+        else
+          # Key has no passphrase
+          ssh-to-age -private-key -i "$SSH_KEY" -o "$TEMP_AGE_KEY_FILE" >/dev/null 2>&1
+        fi
+        chmod 600 "$TEMP_AGE_KEY_FILE"
+      echo "Created temporary Age key file for SOPS at $TEMP_AGE_KEY_FILE"
+    else
+      echo "SSH key not found at $SSH_KEY, cannot create Age key file"
+      return 1
+    fi
+  fi
+
+  # Set environment variable if not already set
+  if [[ -z "$SOPS_AGE_KEY_FILE" ]]; then
+    export SOPS_AGE_KEY_FILE="$TEMP_AGE_KEY_FILE"
+    echo "Set SOPS_AGE_KEY_FILE to $TEMP_AGE_KEY_FILE"
+  fi
+}
+
+# Run the setup function
+setup_sops_age_key
+
+# Clean up on logout or terminal close - zsh version
+function cleanup_age_key {
+  [[ -f "$TEMP_AGE_KEY_FILE" ]] && rm -f "$TEMP_AGE_KEY_FILE"
+}
+autoload -U add-zsh-hook
+add-zsh-hook zshexit cleanup_age_key
+#### END AGE FUNCTIONS #######

@@ -1,4 +1,4 @@
-{ config, lib, pkgs, callPackage, ... }:
+{ inputs, config, lib, pkgs, callPackage, ... }:
 let
   name = [ "xameer" "carnotweat" ];
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
@@ -8,7 +8,7 @@ in
 
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
-  imports = [ ./hm ];
+  imports = [ ./hm inputs.sops-nix.homeManagerModules.sops ];
   home.sessionVariables = rec {
     SHELL = "zsh";
     EDITOR = "${pkgs.emacs-nox} -nw -a \\ \\";
@@ -23,22 +23,61 @@ in
     # PGHOST = POSTGRES_HOST;
     # PGPORT = POSTGRES_PORT;
   };
+  # secrets sops socket
+  sops = {
+    defaultSopsFile = /home/xameer/clone/dot/secrets.yaml;
+    age.keyFile = "/home/xameer/.config/sops/age/keys.txt";
+    defaultSopsFormat = "yaml";
+    defaultSymlinkPath = "/run/user/1000/secrets";
+    defaultSecretsMountPoint = "/run/user/1000/secrets.d";
+    secrets = {
+      gitlab_runner_token = {
+        # sopsFile = ./secrets.yml.enc; # optionally define per-secret files
+        path = "${config.sops.defaultSymlinkPath}/gitlab_runner_token";
+      };
+    };
+    age = {
+      sshKeyPaths = [ "/home/xameer/.ssh/id_ed25519" ];
+      keyFile = "/home/xameer/.config/sops/age/keys.txt";
+      generateKey = true;
+    };
+  };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
     #"Xcursor.size" = 16;
     #"Xft.dpi" = 172;
+  };
+  dconf = {
+    enable = true;
+    settings = {
+      # "org/gnome/shell" = {
+      #   disable-user-extensions = false;
+
+      #   enabled-extensions = with pkgs.gnomeExtensions; [
+      #     blur-my-shell.extensionUuid
+      #     gsconnect.extensionUuid
+      #   ];
+      # };
+      "org/gnome/desktop/interface".color-scheme = "prefer-dark";
+    };
   };
   # FIXME
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
     connect
+    isync
+    #ghc
+    yamlfmt
+    yamllint
+    wireguard-tools
     certbot
     libgen-cli
     process-compose
     hasura-cli
+    #k3s
     gotrue
-    #gotrue-supabase
+    gotrue-supabase
     firebase-tools
     rover
     # although it shoud be available with devenv profile
@@ -47,13 +86,14 @@ in
     nixos-firewall-tool
     #postgresql
     ngrok
+    nix-store-gcs-proxy
     # broken
     #hasura-graphql-engine
     # end of section
     #ltex-ls
     #jdk23_headless
     harper
-    git-filter-repo
+    #git-filter-repo
     # gnumake
     # pandoc
     # texlive.combine
@@ -69,6 +109,7 @@ in
     marksman
     pre-commit
   ];
+  manual.manpages.enable = false;
   programs.lazygit = {
     enable = true;
 
@@ -95,6 +136,11 @@ in
       };
     };
   };
+  # services.gnome-keyring =
+  #   {
+  #     enable = true;
+  #     components = [ ssh ];
+  #   };
 
   programs.starship = {
     enable = true;
@@ -125,10 +171,15 @@ in
     After = [ "graphical-session-pre.target" ];
     PartOf = [ "graphical-session.target" ];
   };
-
+  services.ollama = {
+    enable = true;
+    host = "localhost";
+    acceleration = "cuda";
+    #port = 84341;
+  };
   services.emacs = {
     enable = true;
-    #package = pkgs.callPackage ./myEmacs.nix { };
+    #package = pkgs.callPackage ./pkgs/emacs.nix { };
     # Restart using `systemctl --user restart emacs`
     client.enable = true;
     #defaultEditor = true;
@@ -154,10 +205,41 @@ in
   programs.gpg = {
     enable = true;
     settings = {
+      personal-cipher-preferences = "AES256 AES192 AES";
+      personal-digest-preferences = "SHA512 SHA384 SHA256";
+      personal-compress-preferences = "ZLIB BZIP2 ZIP Uncompressed";
+      default-preference-list =
+        "SHA512 SHA384 SHA256 AES256 AES192 AES ZLIB BZIP2 ZIP Uncompressed";
+      cert-digest-algo = "SHA512";
+      s2k-digest-algo = "SHA512";
+      s2k-cipher-algo = "AES256";
+      charset = "utf-8";
+      fixed-list-mode = true;
+      no-comments = true;
+      no-emit-version = true;
+      keyid-format = "0xlong";
+      list-options = "show-uid-validity";
+      verify-options = "show-uid-validity";
+      with-fingerprint = true;
+      require-cross-certification = true;
+      no-symkey-cache = true;
+      use-agent = true;
+      throw-keyids = true;
       keyserver = "hkps://pgp.mit.edu";
       default-key = "C9290C2784FA98B480ABABB71FB20D8EE8067117";
+
     };
 
+  };
+  programs.mbsync = {
+    enable = true;
+    package = pkgs.isync;
+    groups = {
+      inboxes = {
+        gmail = [ "Inbox" ];
+        #disroot = [ "Inbox" ];
+      };
+    };
   };
   programs.afew = {
     enable = true;
@@ -210,7 +292,7 @@ in
     #     showSignature = "append";
     #   };
     # };
-
+    # add sdf.org ac if needed
     accounts.gmail = {
       address = "jasitis@gmail.com";
       gpg = {
@@ -276,6 +358,12 @@ in
     enableZshIntegration = true;
     enableBashIntegration = true;
   };
+  programs.go = {
+    enable = true;
+    goPath = "go";
+    goBin = "go/bin";
+  };
+  programs.k9s.enable = true;
   programs.jq = { enable = true; };
   programs.password-store = {
     enable = true;

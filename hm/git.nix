@@ -14,7 +14,8 @@ let
 
     };
   };
-in {
+in
+{
   # for sendemail
   # programs.mbsync.enable = true;
   # programs.msmtp.enable = true;
@@ -24,8 +25,9 @@ in {
     userName = if git-users == "me" then "carnotweat" else "xameer";
     userEmail =
       if git-users == "me" then "jasitis@gmail.com" else "xameer@disroot.org";
+    # try 0x1FB20D8EE8067117 and 0x26FCD5545D79C14B
     signing = {
-      key = "C9290C2784FA98B480ABABB71FB20D8EE8067117";
+      key = if git-users == "me" then "C9290C2784FA98B480ABABB71FB20D8EE8067117" else "26B10E0FEC48EE3080EA354226FCD5545D79C14B";
       signByDefault = true;
     };
     extraConfig = {
@@ -41,7 +43,7 @@ in {
       #gpg.ssh.allowedSignersFile = "~/.ssh/allowed_signers";
       core = {
         editor = config.home.sessionVariables.EDITOR;
-
+        hooksPath = toString ../.git/hooks;
       };
       mergetool.nixfmt = {
         cmd = ''nixfmt --mergetool "$BASE" "$LOCAL" "$REMOTE" "$MERGED"'';

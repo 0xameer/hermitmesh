@@ -1,0 +1,11 @@
+keys: 
+- &users: 
+    - &xameer age1fnjeggwr7cetxf8qf405mp3vws5rvyr8z34x87fq98gn087tygfq4qgvs3
+- &hosts: 
+    - &thinkpad age1ldqdg7rljkena0wn3xtqnucksa2n8gs0t5gamkvvnl3s62rk2dyscy9vn5
+creation_rules: 
+- path_regex: secrets/[^/]+\.(yaml|json|env|ini)$ 
+    key_groups: 
+    - age: 
+      - *xameer
+      - *thinkpad

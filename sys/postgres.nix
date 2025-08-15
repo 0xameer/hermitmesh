@@ -6,7 +6,7 @@
     enable = true;
     #extensions = (p: [ p.pgvector p.lantern p.pg_graphql ]);
     #extensions = (pkgs.postgresql.withPackages (ps: with ps; [ pgvector ]));
-    extensions = [ pkgs.postgresql16Packages.lantern ];
+    extensions = [ pkgs.postgresql16Packages.lantern pkgs.plpython3 ];
     #package = pkgs.postgresql_16;
     # default
 
