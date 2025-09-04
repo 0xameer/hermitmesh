@@ -1,7 +1,8 @@
-{ inputs, config, lib, pkgs, callPackage, ... }:
+{ inputs, unstable, config, lib, pkgs, callPackage, ... }:
 let
   name = [ "xameer" "carnotweat" ];
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
+  # secretspec = pkgs.callPackage ./pkgs/secretspec.nix { };
 
 in
 {
@@ -11,9 +12,10 @@ in
   imports = [ ./hm inputs.sops-nix.homeManagerModules.sops ];
   home.sessionVariables = rec {
     SHELL = "zsh";
-    EDITOR = "${pkgs.emacs-nox} -nw -a \\ \\";
+    EDITOR = "${pkgs.emacs-nox}/bin/emacsclient -nw -a \\ \\";
     GIT_EDITOR = EDITOR;
-    VISUAL = "${pkgs.emacs-nox} -cna \\ \\";
+    VISUAL = "${pkgs.emacs-nox}/bin/emacs-30.1 -cna \\ \\";
+    QT_QPA_PLATFORM_PLUGIN_PATH = "${pkgs.qt6.qtbase.outPath}/lib/qt-6/plugins";
     # POSTGRES_USER = "postgres";
     # POSTGRES_PASSWORD = "postgres";
     # POSTGRES_HOST = "localhost";
@@ -26,7 +28,7 @@ in
   # secrets sops socket
   sops = {
     defaultSopsFile = /home/xameer/clone/dot/secrets.yaml;
-    age.keyFile = "/home/xameer/.config/sops/age/keys.txt";
+    #age.keyFile = "/home/xameer/.config/sops/age/keys.txt";
     defaultSopsFormat = "yaml";
     defaultSymlinkPath = "/run/user/1000/secrets";
     defaultSecretsMountPoint = "/run/user/1000/secrets.d";
@@ -47,29 +49,79 @@ in
     #"Xcursor.size" = 16;
     #"Xft.dpi" = 172;
   };
+  gtk.font = {
+    #name = "Noto Sans";
+    size = "12";
+  };
+
+  #home.keyboard.options
   dconf = {
     enable = true;
     settings = {
-      # "org/gnome/shell" = {
-      #   disable-user-extensions = false;
-
-      #   enabled-extensions = with pkgs.gnomeExtensions; [
-      #     blur-my-shell.extensionUuid
-      #     gsconnect.extensionUuid
-      #   ];
-      # };
-      "org/gnome/desktop/interface".color-scheme = "prefer-dark";
+      "org/gnome/shell" = {
+        #disable-user-extensions = false;
+        disabled-extensions = [
+          #
+        ];
+        enabled-extensions = with pkgs.gnomeExtensions; [
+          appindicator.extensionUuid
+          hide-universal-access.extensionUuid
+          system-monitor.extensionUuid
+        ];
+      };
+      "org/gnome/desktop/interface" = {
+        clock-show-seconds = true;
+        clock-show-weekday = true;
+        color-scheme = "prefer-dark";
+        enable-hot-corners = false;
+        font-antialiasing = "grayscale";
+        #font-hinting = "slight";
+        gtk-theme = "Nordic";
+        toolkit-accessibility = false;
+      };
+      #TODO wm keybingings & touchpad
+      # "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0" =
+      #   {
+      #     name = "kitty super";
+      #     command = "kitty -e tmux";
+      #     binding = "<Super>Return";
+      #   };
+      "org/gnome/shell/extensions/pop-shell" = {
+        focus-right = "disabled";
+        tile-by-default = true;
+        tile-enter = "disabled";
+      };
     };
   };
   # FIXME
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
+    argocd
+    #gnomeExtensions.appindicator
+    asciinema_3
+    asciinema-automation
+    argocd-autopilot
+    hci
+    mermaid-cli
+    arion
+    #nixhelm
     connect
     isync
+    cachix
+
+    jitsi-meet
+    jitsi-videobridge
+    jibri
+    jicofo
+    zoom-us
+    teams-for-linux
+    #teams
+    # no default.nix in src repo
+    #secretspec
     #ghc
-    yamlfmt
-    yamllint
+    quickemu
+
     wireguard-tools
     certbot
     libgen-cli
@@ -81,7 +133,7 @@ in
     firebase-tools
     rover
     # although it shoud be available with devenv profile
-    pylint
+
     schemamap
     nixos-firewall-tool
     #postgresql
@@ -91,22 +143,17 @@ in
     #hasura-graphql-engine
     # end of section
     #ltex-ls
-    #jdk23_headless
-    harper
+    #jdk23_headle
     #git-filter-repo
     # gnumake
     # pandoc
     # texlive.combine
     # { inherit (texlive) scheme-context; }
-    ripgrep
+
     goreleaser
     coreutils-prefixed
     buildpack
-    nixpkgs-fmt
-    markdownlint-cli2
-    wl-clipboard
-    xclip
-    marksman
+
     pre-commit
   ];
   manual.manpages.enable = false;
@@ -136,6 +183,20 @@ in
       };
     };
   };
+  # services.nextcloud-client = {
+  #   enable = true;
+  #   startInBackground = false;
+  # };
+  services.syncthing.enable = true;
+  services.dropbox = { enable = true; };
+  # systemd.user.services.dropbox = {
+  #   Unit = { Description = "Dropbox service"; };
+  #   Install = { WantedBy = [ "default.target" ]; };
+  #   Service = {
+  #     ExecStart = lib.mkForce "${pkgs.dropbox}/bin/dropbox";
+  #     Restart = "on-failure";
+  #   };
+  # };
   # services.gnome-keyring =
   #   {
   #     enable = true;
@@ -174,7 +235,7 @@ in
   services.ollama = {
     enable = true;
     host = "localhost";
-    acceleration = "cuda";
+    #acceleration = "cuda";
     #port = 84341;
   };
   services.emacs = {
@@ -239,6 +300,27 @@ in
         gmail = [ "Inbox" ];
         #disroot = [ "Inbox" ];
       };
+    };
+  };
+  programs.mpv = {
+    enable = true;
+    package = (pkgs.mpv-unwrapped.wrapper {
+      mpv = pkgs.mpv-unwrapped.override {
+        #ffmpeg = pkgs.ffmpeg-full;
+        waylandSupport = true;
+      };
+      scripts = with pkgs.mpvScripts; [ uosc sponsorblock ];
+    });
+
+    config = {
+      hwdec = "auto-safe";
+      vo = "gpu";
+      profile = "gpu-hq";
+      gpu-context = "wayland";
+      #profile = "high-quality";
+      ytdl-format = "bestvideo+bestaudio";
+      #evals but fails on runtime
+      #cache-default = 4000000;
     };
   };
   programs.afew = {
@@ -352,8 +434,9 @@ in
   #   enable = true;
   #   hooks = {preNew = "mbsync --all";  };
   # };
+  # some utils.py breaks on gdm session
   programs.thefuck = {
-    enable = true;
+    enable = false;
     enableInstantMode = true;
     enableZshIntegration = true;
     enableBashIntegration = true;
@@ -361,6 +444,7 @@ in
   programs.go = {
     enable = true;
     goPath = "go";
+    #like ${pkgs.go}/bin or GO_HOME as ${pkgs.go}
     goBin = "go/bin";
   };
   programs.k9s.enable = true;
@@ -395,40 +479,17 @@ in
     enable = true;
     enableCompletion = true;
     bashrcExtra = ''
-      export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin"
+      export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$HOME/.cargo/bin"
         # Create ssh sockets directory with the following code:
         if [[ ! -d /tmp/ssh-sockets/ ]]; then
           mkdir -p /tmp/ssh-sockets
           chmod 700 /tmp/ssh-sockets
         fi
-
-          # Put the line below in ~/.bashrc or ~/bash_profile:
-      #
-      #   eval "$(jump shell bash)"
-      #
-      # The following lines are autogenerated:
-
-      # __jump_prompt_command() {
-      #   local status=$?
-      #   jump chdir && return $status
-      # }
-
-      # j() {
-      #   local dir="$(jump cd "$@")"
-      #   test -d "$dir"  && cd "$dir"
-      # }
-
-      # [[ "$PROMPT_COMMAND" =~ __jump_prompt_command ]] || {
-      #   PROMPT_COMMAND="__jump_prompt_command;$PROMPT_COMMAND"
-      # }
-
-      # complete -o dirnames -C '__jump_hint' j
-            export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin"
     '';
 
-    shellAliases = {
-      #;
-    };
+    # shellAliases = {
+    #   #;
+    # };
   };
 
   # This value determines the home Manager release that your

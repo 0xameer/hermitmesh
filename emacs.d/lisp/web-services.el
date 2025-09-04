@@ -91,7 +91,7 @@
      :contents-sources (list (cfw:org-create-source "Green"))))
 
   (setq cfw:org-capture-template
-        '( "c"  "calfw2org" entry
+        '( "f"  "calfw2org" entry
            (file "~/org/schedule.org" )
            "* %?\n %(cfw:org-capture-day)" ))
   (add-to-list 'org-capture-templates cfw:org-capture-template))
@@ -130,4 +130,66 @@
         cfw:fchar-top-left-corner ?+
         cfw:fchar-top-right-corner ?+ )
   )
+
+(defun my-window-displaying-agenda-p (window)
+  (equal (with-current-buffer (window-buffer window) major-mode)
+         'org-agenda-mode))
+
+(defun my-position-calendar-buffer (buffer alist)
+  (let ((agenda-window (car (remove-if-not #'my-window-displaying-agenda-p (window-list)))))
+    (when agenda-window
+      (if (not (get-buffer-window "*Calendar*"))
+          (let ((desired-window (split-window agenda-window nil 'below)))
+            (set-window-buffer desired-window buffer)
+            desired-window)))))
+
+(add-to-list 'display-buffer-alist (cons "\\*Calendar\\*" (cons #'my-position-calendar-buffer nil)))
+
+(defun side-by-side-agenda-view ()
+
+  (progn
+
+    (org-agenda nil "a")
+
+    (split-window-right)
+
+    (org-agenda-redo)
+
+    (split-window-below)
+
+    (other-window 1)
+
+    (cfw:open-org-calendar)
+
+    ;;(setq org-agenda-sticky t)
+
+    (other-window 1)
+
+    (org-agenda nil "p")
+
+    ;;(setq org-agenda-sticky nil)
+    ))
+
+
+
+(defun show-my-agenda ()
+
+  (interactive)
+
+  (let ((tab-bar-index (tab-bar--tab-index-by-name "Agenda")))
+
+    (if tab-bar-index
+
+        (tab-bar-select-tab (+ tab-bar-index 1))
+
+      (progn
+
+        (tab-bar-new-tab)
+
+        (tab-bar-rename-tab "Agenda")
+
+        (side-by-side-agenda-view)
+
+        (message "Agenda loaded")))))
+
 (provide 'web-services)

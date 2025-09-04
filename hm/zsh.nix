@@ -2,7 +2,7 @@
 
 {
   #                                           . "/etc/profiles/per-user/xameer/etc/profile.d/hm-session-vars.sh"
-  home.packages = with pkgs; [ thefuck jump busybox ];
+  home.packages = with pkgs; [ jump busybox ];
   programs.zsh = {
     enable = true;
     # sessionVariables = {
@@ -49,6 +49,13 @@
     '';
     # envExtra = "\n";
     initExtra = ''
+       ## Prompt stuff emacsclient shouldn't be used on a remote connection
+       if [ "$SSH_CONNECTION" ]; then
+       PROMPT='%F{%(!.red.green)}%n%f@%F{yellow}%m%f:%B%F{blue}%~%b%f> '
+       else
+       PROMPT='%F{%(!.red.green)}%n%f:%B%F{blue}%~%b%f> '
+       fi
+       RPROMPT='[%D %T]'
                                            my-fzf_complete_git () {
                                            fzf_complete -- "$@" < <(
                                             git --help -a | grep -E '^\s+' | awk '{print $1}'
@@ -130,7 +137,7 @@
                                                       eval "$(jump shell)"
                                                       source ${pkgs.fzf}/share/fzf/completion.zsh
                                                       source ${pkgs.fzf}/share/fzf/key-bindings.zsh
-                                                      eval $(thefuck --alias)
+
     '';
   };
 }

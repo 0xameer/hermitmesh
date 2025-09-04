@@ -55,23 +55,188 @@
 ;;; Code:
 
 ;; Produce backtraces when errors occur: can be helpful to diagnose startup issues
+
+;; Display
+;; profiling
+;; Pattern	Indicates
+;; setq or setf	State modification
+;; defun	New stack frame
+;; funcall or apply	Stack usage
+;; Recursive calls	Stack depth increas
+;; my details
+(setq-default
+ user-full-name "Sameer Gupta"
+ user-mail-address "jasitis@gmail.com"
+ mime-edit-pgp-signers '("C9290C2784FA98B480ABABB71FB20D8EE80671178"))
+
+(if (display-graphic-p)
+    (progn
+      (ignore-errors (set-frame-font "Iosevka Comfy Wide"))
+      (ignore-errors (set-fontset-font t '(#x1f300 . #x1fad0) "Noto Color Emoji")))
+  (set-face-attribute 'default nil :height 140)
+  ;;(load-theme 'tango-dark f)
+  )
+
+;; theme to save battery
+;; Sync Emacs theme with GNOME's color scheme
+(require 'thankful-eyes-theme)
+(use-package gnome-dark-style
+  ;; Uncomment and set your preferred themes
+  :custom
+  (gnome-light-theme 'thankful-eyes)  ; default: nil
+  (gnome-dark-theme 'solarized-zenburn)     ; default: wombat
+  :config
+  ;; Set to nil to stop monitoring and disable sync
+  (setopt gnome-dark-style-sync t))
+
+(when (or (daemonp)
+          window-system)
+  (load-theme 'thankful-eyes)
+  (if (eq window-system 'x)
+      (setq-default line-spacing 0.2)
+    (progn
+      (ignore-errors (set-frame-font "Iosevka Comfy Wide" ))
+      (ignore-errors (set-fontset-font t '(#x1f300 . #x1fad0) "Noto Color Emoji")))
+    (set-face-attribute 'default nil :height 140)
+    )
+  (setq frame-background-mode 'light)
+  (mapc 'frame-set-background-mode (frame-list)))
+
+
+;;; display
+(let ((line (face-attribute 'mode-line :underline)))
+  (set-face-attribute 'mode-line          nil :overline   line)
+  (set-face-attribute 'mode-line-inactive nil :overline   line)
+  (set-face-attribute 'mode-line-inactive nil :underline  line)
+  (set-face-attribute 'mode-line          nil :box        nil)
+  (set-face-attribute 'mode-line-inactive nil :box        nil))
+
+;; end of display
 (setq debug-on-error t)
 ;;(setq dired-use-ls-dired nil)
+;; coding system
 (setq locale-coding-system 'utf-8)
 (set-terminal-coding-system 'utf-8-unix)
 (set-keyboard-coding-system 'utf-8)
 (set-selection-coding-system 'utf-8)
 (prefer-coding-system 'utf-8)
 
+;;; earlt init and use-package
+
+
+(let ((normal-gc-cons-threshold (* 20 1024 1024))
+      (init-gc-cons-threshold (* 128 1024 1024)))
+  (setq gc-cons-threshold init-gc-cons-threshold)
+  ;; void var
+  ;; (add-hook 'emacs-startup-hook
+  ;;           (lambda () (setq gc-cons-threshold normal-gc-cons-threshold)))
+  )
+
+
+
+(require 'package)
+(package-initialize)
+(eval-when-compile
+  (require 'use-package))
+
+(unless (getenv "NIX_PATH")
+  (unless package-archive-contents (package-refresh-contents))
+  (require 'use-package-ensure)
+  (setq use-package-always-ensure t)
+  )
+;; NIX related
+(dolist (path load-path)
+  (when (string-match-p "/nix/store/[a-z0-9]\\{32\\}-emacs-packages-deps.*" path)
+    (dolist (autoload-file (directory-files path t "-autoloads.el"))
+      (with-demoted-errors "init.el error: %s"
+        (load autoload-file nil t)))))
+;; modules dir
+(add-to-list 'load-path (concat user-emacs-directory "lisp/"))
+(add-to-list 'load-path (concat user-emacs-directory "yasnippets/"))
+;;(add-to-list 'load-path (concat ocamlformat-location "/share/emacs/site-lisp"))
+(setq package-enable-at-startup nil)
+(setq package-native-compile t)
+(setq warning-minimum-level :emergency)
+(setq use-package-verbose t)
+
+(fset #'jsonrpc--log-event #'ignore)
+
+(when (native-comp-available-p)
+  (setq native-comp-async-report-warnings-errors 'silent) ; Emacs 28 with native compilation
+  (setq native-compile-prune-cache t)) ; Emacs 29
+
+(setq warning-suppress-log-types '((comp) (bytecomp)))
+(setq native-comp-async-report-warnings-errors 'silent)
+
+;;(use-package diminish)
+;; org mode directories
 (setq my/org-agenda-directory "~/org/gtd/")
 ;;(setq wg-session-file "~/.emacs.d/.emacs_workgroups")
 (require 'cl-lib)
 (require 'find-lisp)
 (defun my/find-org-files (directory)
   (find-lisp-find-files directory "\.org$"))
+;; Text sacale
+
+(defun my-presentation-on ()
+  (helm-mode -1)
+  ;; (global-display-line-numbers-mode -1)
+  ;;(ido-ubiquitous-mode 1)
+  ;;(bind-key "M-x" #'smex)
+  )
+
+(defun my-presentation-off ()
+  ;;(ido-ubiquitous-mode -1)
+  ;; (global-display-line-numbers-mode 1)
+  (helm-mode 1)
+  ;;(bind-key "M-x" #'helm-smex)
+  )
+
+(add-hook 'presentation-on-hook #'my-presentation-on)
+(add-hook 'presentation-off-hook #'my-presentation-off)
+
+;;; project workspace and templates
+
+
+
+;; last attempt for the day worked using progn instead of hooks
+(progn
+  (require 'doct)
+  (require 'org-capture)
+  (let ((org-capture-templates
+         ;; let bindings can have only one val : fixed poind
+         (doct `(
+                 ("project test" :keys "p"
+                  :file "/tmp/projects.org"
+                  :function ,(defun +org-capture-project-heading ()
+                               (let ((project-root
+                                      (when-let ((proj (project-current t)))
+                                        (expand-file-name (project-root proj)))))
+                                 (if project-root
+                                     (let ((headline
+                                            (org-find-exact-headline-in-buffer project-root)))
+                                       (goto-char (or headline (point-max)))
+                                       (unless headline (insert "* " project-root))
+                                       (org-capture-put :target-entry-p t))
+                                   (user-error "No project selected"))))
+                  :template "* TODO testing %?")
+                 ;; (("Markdown Capture"
+                 ;;   :keys "c"
+                 ;;   :type plain
+                 ;;   :file
+                 ;;   ,#'(lambda () (find-a-markdown-file-for-capture "Capture into: "))
+                 ;;   :function
+                 ;;   ,#'(lambda ()) ;; should set point in file appropriately, but how?
+                 ;;   :empty-lines-before 1
+                 ;;   :template "# %?"))
+                 )
+               )
+         ))
+    (org-capture nil "p")))
 
 (setq org-capture-templates
-      `(("i" "inbox" entry (file ,(concat my/org-agenda-directory "inbox.org"))
+      `(
+        ("i" "inbox" entry (file ,(concat my/org-agenda-directory "inbox.org"))
          "* TODO %?\n")
         ("a" "appointment" entry (file "~/org/gtd/calendars/personal.org" ))
         ("e" "email" entry (file+headline ,(concat my/org-agenda-directory "inbox.org") "Emails")
@@ -80,9 +245,16 @@
                                     "* TODO %^{Description} %^g\n%?\nAdded: %U"))
         ("l" "link" entry (file ,(concat my/org-agenda-directory "inbox.org"))
          "* TODO %(org-cliplink-capture)" :immediate-finish t)
-        ("c" "org-protocol-capture" entry (file ,(concat my/org-agenda-directory "inbox.org"))
+        ("d" "org-protocol-capture" entry (file ,(concat my/org-agenda-directory "inbox.org"))
          "* TODO [[%:link][%:description]]\n\n %i" :immediate-finish t)))
 ;;;
+
+
+;;; org beamer
+;;(require 'org-beamer-lecture)
+
+;;; zsh and paths
+
 
 (when (fboundp 'scroll-bar-mode)
   (scroll-bar-mode 0))
@@ -92,6 +264,15 @@
 ;;; related to nixos/nix
 (when (file-exists-p "~/.nix-defexpr")
   (setenv "NIX_PATH" (format "nixpkgs=%s/.nix-defexpr/channels_root/nixos/nixpkgs" (getenv "HOME"))))
+
+(if
+    (string-equal system-type "gnu/linux")
+    (progn
+      ;; Ensure that the executable path is OK. No need
+      (use-package dbus)
+      (use-package ox-hugo
+        :after ox)
+      ))
 ;; (when (file-exists-p "~/.nix-profile")
 ;;   (setenv "NIX_SSL_CERT_FILE" (format "%s/.nix-profile/etc/ssl/certs/ca-bundle.crt" (getenv "HOME"))))
 ;; for darwin gui
@@ -119,7 +300,7 @@
   (exec-path-from-shell-arguments '("-l"))
   :config
   (exec-path-from-shell-initialize))
-
+;;; auth
 (cond ((eq system-type 'gnu/linux)
        (string-match " nixos " (shell-command-to-string "uname -a")
                      (when (daemonp)
@@ -148,6 +329,8 @@
 ;;              "nix eval nixpkgs#emacsPackages.treesit-grammars.with-all-grammars.outPath"))))))
 ;;     (setf treesit-extra-load-path (list nix-treesit-lib-path))))
 ;;; default.el
+
+;;; emacs defaults
 (setq-default
  inhibit-startup-buffer-menu t
  inhibit-startup-screen t
@@ -215,9 +398,21 @@
 ;;(require 'password-menu)
 ;; methodologies
 ;;(require 'magit-todos)
+
+;;; packages
 (require 'dash)
 (require 'kanban)
 ;;(require org-kanban)
+(use-package with-editor
+  ;; comment out after block if needed
+  :after (vterm)
+  :init
+  (progn
+    (add-hook 'shell-mode-hook  'with-editor-export-editor)
+    (add-hook 'eshell-mode-hook 'with-editor-export-editor)
+    (add-hook 'vterm-mode-hook 'with-editor-export-editor)))
+
+
 (use-package magit-todos
   :after magit
   :config (magit-todos-mode 1))
@@ -226,16 +421,16 @@
   :hook
   (embark-collect-mode . consult-preview-at-point-mode))
 
-(use-package consult-gh
-  :after consult)
-(use-package consult-gh-forge
-  :after consult-gh
-  :config
-  (consult-gh-forge-mode +1))
-;;; enable embark actions
-(use-package consult-gh-embark
-  :config
-  (consult-gh-embark-mode +1))
+;; (use-package consult-gh
+;;   :after consult)
+;; (use-package consult-gh-forge
+;;   :after consult-gh
+;;   :config
+;;   (consult-gh-forge-mode +1))
+;; ;;; enable embark actions
+;; (use-package consult-gh-embark
+;;   :config
+;;   (consult-gh-embark-mode +1))
 
 ;; (use-package use-package-ensure-system-package
 ;;   :ensure t
@@ -254,17 +449,6 @@
 (defun my/dired-mode-hook ()
   (setq-local truncate-lines t))
 
-;; (use-package exec-path-from-shell
-;;   :if (memq system-type '(gnu gnu/linux darwin))
-;;   :custom
-;;   (exec-path-from-shell-variables '(
-;;                                     "MANPATH"
-;;                                     "PATH"))
-;;   :init
-;;   (customize-set-variable 'exec-path-from-shell-arguments nil)
-;;   :config
-;;   (exec-path-from-shell-initialize)
-;;   )
 ;; (use-package general
 ;;   :functions (general-unbind general-define-key)
 ;;   :config (progn
@@ -274,21 +458,16 @@
 
 
 (require 'xclip)
-;; (use-package almost-mono-themes
-;;   :ensure t)
-(when (or (daemonp)
-          window-system)
-  (load-theme 'tango-dark t)
-  (if (eq window-system 'x)
-      (setq-default line-spacing 0.2))
-  (setq frame-background-mode 'light)
-  (mapc 'frame-set-background-mode (frame-list)))
-(let ((line (face-attribute 'mode-line :underline)))
-  (set-face-attribute 'mode-line          nil :overline   line)
-  (set-face-attribute 'mode-line-inactive nil :overline   line)
-  (set-face-attribute 'mode-line-inactive nil :underline  line)
-  (set-face-attribute 'mode-line          nil :box        nil)
-  (set-face-attribute 'mode-line-inactive nil :box        nil))
+
+(use-package default-text-scale
+  :ensure t
+  :config
+  (setq default-text-scale-amount 12)
+  :bind
+  ;; Plus makes it better
+  ("M-+" . default-text-scale-increase)
+  ;; Underscore makes it smaller (- is already bound)
+  ("M-_" . default-text-scale-decrease))
 
 
 (use-package yasnippet
@@ -469,18 +648,13 @@
                   '(goimports))
             (setq apheleia-mode-alist (append apheleia-mode-alist '((nix-ts-mode . nixpkgs-fmt)
                                                                     (nix-mode . nixpkgs-fmt)
-                                                                    (go-ts-mode . prettier-gotmpl))))
+                                                                    (yaml-mode . yamlfmt)
+                                                                    (go-ts-mode . prettier-gotmpl)
+                                                                    )))
             (add-hook 'apheleia-mode-hook #'turn-off-format-all-mode))
   :init (progn
           (apheleia-global-mode +1)))
-(if
-    (string-equal system-type "gnu/linux")
-    (progn
-      ;; Ensure that the executable path is OK. No need
-      (use-package dbus)
-      (use-package ox-hugo
-        :after ox)
-      ))
+
 ;; (when (eq system-type 'gnu/linux)
 ;; (string-match " nixos " (shell-command-to-string "uname -a"))
 ;;       )
@@ -507,7 +681,7 @@
   (org-contacts-files '("~/org/contacts.org"))
   ;;  fixme
   ;; :config
-  ;; (add-to-list 'org-capture-templates (("c" "Contact" entry (file+headline "~/.personal/agenda/contacts.org" "Friends"),
+  ;; (add-to-list 'org-capture-templates `'(("K" "Contact" entry (file+headline "~/.personal/agenda/contacts.org" "Friends"),
   ;;                                       my/org-contacts-template
   ;;                                       :empty-lines 1)))
   )
@@ -563,22 +737,6 @@
   :hook (after-init . global-emojify-mode))
 ;;(use-package mastodon-async)
 ;;(require 'mastodon-async)
-
-;;(flycheck-add-mode 'vale 'org-mode)
-;; (use-package flycheck-vale              ; Flycheck setup for Vale
-;;   :ensure t
-;;   :after flycheck
-;;   :hook (flycheck-mode . flycheck-vale-setup)
-;;   :config (validate-setq flycheck-vale-modes
-;;                          '(markdown-mode)))
-;; (use-package lsp-ltex
-;;   :ensure t
-;;   :hook (text-mode . (lambda ()
-;;                        (require 'lsp-ltex)
-;;                        (lsp)))  ; or lsp-deferred
-;;   ;; :init
-;;   ;; (setq lsp-ltex-version "15.2.0")
-;;   )  ; make sure you have set this, see below
 
 (use-package oauth2)
 ;; (use-package oauth2-auto)
@@ -753,7 +911,74 @@
   :bind
   ("C-c t" . vterm))
 
+(use-package
+  vterm-toggle
+  :after vterm
+  :demand t
+  :bind
+  (:map
+   vterm-mode-map
+   ("<escape>" . vterm-send-C-c)
+   ("M-T" . vterm-toggle)
+   ("M-R" . vterm-toggle-cd)
+   ("M-n" . vterm-toggle-forward)
+   ("M-p" . vterm-toggle-backward))
+  (:map global-map ("M-T" . vterm-toggle) ("M-R" . vterm-toggle-cd))
+  :config
+  (define-key vterm-mode-map (kbd "M-T") 'vterm-toggle)
+  (define-key vterm-mode-map (kbd "M-R") 'vterm-toggle-cd)
 
+  (setq vterm-toggle-scope 'dedicated)
+  (setq vterm-toggle-project-root t)
+  (setq vterm-toggle-cd-auto-create-buffer nil)
+  (setq vterm-toggle-reset-window-configration-after-exit t)
+  (setq vterm-toggle-fullscreen-p nil)
+  (setq vterm-toggle-hide-method 'bury-all-vterm-buffer)
+  (add-to-list
+   'display-buffer-alist
+   '((lambda (buffer-or-name _)
+       (let ((buffer (get-buffer buffer-or-name)))
+         (with-current-buffer buffer
+           (or (equal major-mode 'vterm-mode)
+               (string-prefix-p
+                vterm-buffer-name (buffer-name buffer))))))
+     (display-buffer-reuse-window display-buffer-in-direction)
+     (direction . bottom)
+     (dedicated . t)
+     (reusable-frames . visible)
+     (window-height . 0.3)
+     (window-width . 0.3)))
+
+  ;; Function to get project root without prompting
+  (defun my/get-project-root ()
+    (or (when (fboundp 'project-root)
+          (when-let* ((project (project-current nil)))
+            (project-root project)))
+        (when (fboundp 'projectile-project-root)
+          (projectile-project-root))
+        ;; Fallback: look for nearest .git directory (handles submodules)
+        (when-let ((git-dir (locate-dominating-file default-directory ".git")))
+          (expand-file-name git-dir))
+        default-directory))
+
+  ;; Override vterm-toggle--new
+  (defun vterm-toggle--new (&optional buffer-name)
+    "New vterm buffer."
+    (let* ((buffer-name (or buffer-name vterm-buffer-name))
+           (default-directory
+            (if vterm-toggle-project-root
+                (my/get-project-root)
+              default-directory)))
+      (if vterm-toggle-fullscreen-p
+          (vterm buffer-name)
+        (if (eq major-mode 'vterm-mode)
+            (let ((display-buffer-alist nil))
+              (vterm buffer-name))
+          (vterm-other-window buffer-name)))))
+
+  ;; Override vterm-toggle--project-root
+  (defun vterm-toggle--project-root ()
+    (my/get-project-root)))
 
 
 
@@ -1223,7 +1448,27 @@
   )
 
 
+;; auto typing
+;;(global-set-key (kbd "C-k p") 'hippie-expand)
+(setq hippie-expand-try-functions-list
+      '(
+        try-expand-dabbrev
+        try-expand-dabbrev-all-buffers
+        ;; try-expand-dabbrev-from-kill
+        try-complete-lisp-symbol-partially
+        try-complete-lisp-symbol
+        try-complete-file-name-partially
+        try-complete-file-name
+        ;; try-expand-all-abbrevs
+        ;; try-expand-list
+        ;; try-expand-line
+        ))
+;; extracting docs from the code
 
+;; Python
+
+
+;; programming assistance
 (use-package eglot-x
   :ensure rust-mode
   ;;(eglot-x-setup)
@@ -1276,6 +1521,23 @@
 ;;         :branch "main"
 ;;         ))
 
+(use-package jupyter
+  ;;:defer t
+  :ensure t
+  ;; ensure wants exactly 1 arg
+  ;; :after org
+  :defer t
+  :init
+  (setq org-babel-default-header-args:jupyter-python '((:async . "yes")
+                                                       (:session . "py")
+                                                       (:kernel . "python3")
+                                                       )
+        )
+  :commands
+  (jupyter-run-server-repl
+   jupyter-run-repl
+   jupyter-server-list-kernels)
+  )
 (org-babel-do-load-languages
  'org-babel-load-languages
  '((emacs-lisp . t)
@@ -1291,7 +1553,7 @@
   :demand
   :config
   (add-to-list 'org-capture-templates
-               '("p" "Protocol" entry (file "")
+               '("j" "Protocol" entry (file "")
                  "* TODO %?[[%:link][%:description]] %U\n%i\n" :prepend t))
   (add-to-list 'org-capture-templates
                '("L" "Protocol Link" entry (file "")
@@ -1400,51 +1662,6 @@
 
 
 
-(let ((normal-gc-cons-threshold (* 20 1024 1024))
-      (init-gc-cons-threshold (* 128 1024 1024)))
-  (setq gc-cons-threshold init-gc-cons-threshold)
-  ;; void var
-  ;; (add-hook 'emacs-startup-hook
-  ;;           (lambda () (setq gc-cons-threshold normal-gc-cons-threshold)))
-  )
-
-
-
-(require 'package)
-(package-initialize)
-(eval-when-compile
-  (require 'use-package))
-
-(unless (getenv "NIX_PATH")
-  (unless package-archive-contents (package-refresh-contents))
-  (require 'use-package-ensure)
-  (setq use-package-always-ensure t)
-  )
-;; NIX related
-(dolist (path load-path)
-  (when (string-match-p "/nix/store/[a-z0-9]\\{32\\}-emacs-packages-deps.*" path)
-    (dolist (autoload-file (directory-files path t "-autoloads.el"))
-      (with-demoted-errors "init.el error: %s"
-        (load autoload-file nil t)))))
-;; modules dir
-(add-to-list 'load-path (concat user-emacs-directory "lisp/"))
-(add-to-list 'load-path (concat user-emacs-directory "yasnippets/"))
-;;(add-to-list 'load-path (concat ocamlformat-location "/share/emacs/site-lisp"))
-(setq package-enable-at-startup nil)
-(setq package-native-compile t)
-(setq warning-minimum-level :emergency)
-(setq use-package-verbose t)
-
-(fset #'jsonrpc--log-event #'ignore)
-
-(when (native-comp-available-p)
-  (setq native-comp-async-report-warnings-errors 'silent) ; Emacs 28 with native compilation
-  (setq native-compile-prune-cache t)) ; Emacs 29
-
-(setq warning-suppress-log-types '((comp) (bytecomp)))
-(setq native-comp-async-report-warnings-errors 'silent)
-
-;;(use-package diminish)
 
 (use-package magit
   :config
@@ -1556,7 +1773,12 @@
   :bind
   :config
   (keymap-set vertico-map "M-e"  'embark-export)
-  (use-package embark-consult))
+  (use-package embark-consult
+    ;; :after (embark consult)
+    ;; ;;:demand t
+    ;; :hook
+    ;; (embark-collect-mode . consult-preview-at-point-mode)
+    ))
 
 ;; ssh
 
@@ -1619,12 +1841,12 @@
 (use-package wgrep)
 
 ;; Emacs finishes setting up some of the faces when it makes the frame, at least for client frames, which is after it has loaded the init file (but, of course, before you can call load-theme interactively).
-(use-package solarized-theme
-  :if (display-graphic-p)
-  :config
-  (global-set-key (kbd "C-+") 'text-scale-increase)
-  (global-set-key (kbd "C--") 'text-scale-decrease)
-  (load-theme 'solarized-dark-high-contrast t))
+;; (use-package solarized-theme
+;;   :if (display-graphic-p)
+;;   :config
+;;   (global-set-key (kbd "C-+") 'text-scale-increase)
+;;   (global-set-key (kbd "C--") 'text-scale-decrease)
+;;   (load-theme 'solarized-dark-high-contrast t))
 
 (use-package whitespace
   :diminish (whitespace-mode)
@@ -1897,6 +2119,8 @@
 (require 'company-quickhelp)
 (push 'company-ghci company-backends)
 (add-hook 'haskell-mode-hook 'company-mode)
+(add-hook 'python-mode-hook 'company-mode)
+(add-hook 'rust-mode-hook 'company-mode)
 ;;; To get completions in the REPL
 (add-hook 'haskell-interactive-mode-hook 'company-mode)
 (use-package nix-haskell-mode
@@ -2120,8 +2344,11 @@
 ;;       . ((eglot-workspace-configuration
 ;;           . (:ltex . (:disabledRules (:en-US ["MORFOLOGIK_RULE_EN_US"])))))))))
 ;; ends;;
-
-
+;; chain it with the hook below in right order of calls later
+;; docs
+(require 'ox-pandoc)
+(use-package edit-indirect :ensure t :defer)
+(add-hook 'markdown-mode-hook 'pandoc-mode)
 (use-package markdown-mode
   :init
   (add-hook #'markdown-mode-hook 'eglot-ensure)
@@ -2211,7 +2438,16 @@
 ;; (use-package dash
 ;;   :config
 ;;   (global-dash-fontify-mode))
-
+;; FIXME
+;; (lsp-register-client
+;;  (make-lsp-client
+;;   :new-connection (lsp-stdio-connection
+;;                    (defun my/static-ls-launch-command ()
+;;                      (list "static-ls") ;; Specify path to static-ls binary instead if you don't have it installed globally
+;;                      ))
+;;   :major-modes '(haskell-mode haskell-ts-mode)
+;;   :server-id 'static-ls-haskell
+;;   :language-id "haskell"))
 (use-package nix-haskell-mode
   :hook (haskell-mode . nix-haskell-mode))
 (require 'haskell-snippets)
@@ -2219,8 +2455,46 @@
   :config
   (add-hook 'before-save-hook #'gofmt-before-save))
 
-;; (use-package elixir-mode)
 
+;; window purpose
+;; python mode
+(use-package window-purpose
+  :config
+  (progn
+    (purpose-mode)
+
+    ;; some context to Purpose
+    (add-to-list 'purpose-user-mode-purposes '(python . py))
+    (add-to-list 'purpose-user-mode-purposes '(rust . rs))
+    (add-to-list 'purpose-user-mode-purposes '(haskell . hs))
+    (add-to-list 'purpose-user-mode-purposes '(markdown . md))
+    (add-to-list 'purpose-user-regexp-purposes '("^\\*magit\\*" . magit))
+    (add-to-list 'purpose-user-mode-purposes '("^\\*shell\\*$" . shell))
+    ;; make magit buffers frame-aware
+    (add-to-list 'display-buffer-alist
+                 `("\\*magit*"
+                   nil
+                   (reusable-frames . t)))
+
+    (purpose-compile-user-configuration)))
+
+(use-package lsp-jedi
+  :ensure t)
+(require 'jedi)
+(add-hook 'python-mode-hook 'jedi:setup)
+(setq jedi:complete-on-dot t)                 ; optional
+(require 'epc)
+(require 'deferred)
+(require 'company-jedi)
+(require 'python-environment)
+;; (use-package epc
+;;   :defer t)
+;; purpose mode
+
+(defun my/python-mode-hook ()
+  (add-to-list 'company-backends 'company-jedi))
+
+(add-hook 'python-mode-hook 'my/python-mode-hook)
 (use-package pylint
   :ensure t)
 (use-package python
@@ -2259,6 +2533,8 @@
                            (4 'org-code) ; "code..." part.
                            )))
 
+
+;;; scratch
 
 (defun generate-scratch-buffer ()
   "Create and switch to a temporary scratch buffer with a random
@@ -2353,19 +2629,33 @@
              (message "Running rust-analyzer from host")
              (list "rust-analyzer")))
         ))
-
+;;; eglot servers
 (add-to-list 'eglot-server-programs '(haskell-mode . start-hls))
 (add-to-list 'eglot-server-programs '(rust-mode . start-rust-analyzer))
 (add-to-list 'eglot-server-programs '(rust-ts-mode . start-rust-analyzer))
+(add-to-list 'eglot-server-programs
+             `(python-mode
+               . ,(eglot-alternatives '(("pyright-langserver" "--stdio")
+                                        "jedi-language-server"
+                                        "pylsp"))))
 ;;(add-to-list 'eglot-server-programs '(markdown-mode . ( "harper-ls"  "-s" )))
 ;; or "ltex-ls"
-;; (use-package eglot
-;;   :hook
-;;   (text-mode . eglot-ensure)
-;;   :config
-;;   (add-to-list 'eglot-server-programs
-;;                ;; '( text -mode . ( "harper-ls"  "-s" ))))
-;;                '(text-mode . ("ltex-ls"))))
+;; scala
+(use-package lsp-metals
+  :ensure t
+  :custom
+  ;;(lsp-metals-server-args '())
+  (lsp-metals-enable-semantic-highlighting t)
+  :hook (scala-mode . lsp))
+(use-package eglot
+  :ensure t
+  :defer t
+  :hook (
+         (python-mode . eglot-ensure)
+         (rust-mode . eglot-ensure)
+         (haskell-mode . eglot-ensure)
+         )
+  )
 (define-minor-mode prose-mode
   "Set up a buffer for prose editing.
     This enables or modifies a number of settings so that the
@@ -2406,18 +2696,6 @@
 (setq haskell-compiler-type 'ghc
       haskell-process-type 'ghci)
 
-(setq-default
- user-full-name "Sameer Gupta"
- user-mail-address "jasitis@gmail.com"
- mime-edit-pgp-signers '("C9290C2784FA98B480ABABB71FB20D8EE80671178"))
-
-(if (display-graphic-p)
-    (progn
-      (ignore-errors (set-frame-font "Iosevka Comfy Wide"))
-      (ignore-errors (set-fontset-font t '(#x1f300 . #x1fad0) "Noto Color Emoji")))
-  (set-face-attribute 'default nil :height 130)
-  ;;(load-theme 'tango-dark t)
-  )
 
 (defun tmux-attach-env-update ()
   "Update ssh env when attaching to previous tmux."
@@ -2426,6 +2704,43 @@
     (setenv "SSH_AUTH_SOCK" sshPath))
   (let ((krbPath (substring (shell-command-to-string (format "ls -t $(find /tmp/krb5* -uid %s) | head -n 1" (user-uid))) 0 -1)))
     (setenv "KRB5CCNAME" krbPath)))
+
+;;; publish alist
+;; Define the publishing project
+;; (setq org-publish-project-alist
+;;       (list
+;;        (list "my-org-site"
+;;              :recursive t
+;;              :base-directory "./content"
+;;              :publishing-directory "./public"
+;;              :publishing-function 'org-html-publish-to-html)))
+
+;; ;; Generate the site output
+;; (org-publish-all t)
+
+(use-package async
+  ;;:demand t
+  :init
+  (dired-async-mode 1)
+  :config
+  (async-bytecomp-package-mode 1)
+  (add-to-list 'display-buffer-alist '("*Async Shell Command*" display-buffer-no-window (nil))))
+
+
+;;; org protocol projects alist
+
+(setq org-protocol-project-alist
+      '(("Worg"
+         :base-url "https://orgmode.org/worg/"
+         :working-directory "/home/user/worg/"
+         :online-suffix ".html"
+         :working-suffix ".org")
+        ("My local Org-notes"
+         :base-url "http://localhost/org/"
+         :working-directory "/home/user/org/"
+         :online-suffix ".html"
+         :working-suffix ".org")))
+;;; Projects alist
 
 
 (global-set-key (kbd "C-x p p") 'project-switch-magit)

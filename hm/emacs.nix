@@ -1,4 +1,4 @@
-{ config, nixgl, lib, pkgs, flake-inputs, system, ... }:
+{ config, unstable, nixgl, lib, pkgs, flake-inputs, system, ... }:
 let
   emacsPkgs =
     let
@@ -17,7 +17,19 @@ let
                                    "${pkgs.pandoc}/bin:${pkgs.nixpkgs-fmt}/bin:${pkgs.jdk23_headless}/bin/java:${pkgs.bibtex2html}/bin"))
 
             (add-to-list 'exec-path "${pkgs.jdk23_headless}/bin")
+            (add-to-list 'exec-path "${pkgs.stack}/bin")
+             (add-to-list 'exec-path "${pkgs.pkg-config}/bin")
+              (add-to-list 'exec-path "${pkgs.zlib}/bin")
+            (add-to-list 'exec-path "${unstable.haskell.compiler.ghc984}/bin")
+            (add-to-list 'exec-path "${pkgs.haskellPackages.haskell-language-server}/bin")
+            (add-to-list 'exec-path "${pkgs.haskellPackages.pandoc-cli}/bin")
+
             (add-to-list 'exec-path "${pkgs.sqlite}/bin")
+            (add-to-list 'exec-path "${pkgs.rust-analyzer}/bin")
+            (add-to-list 'exec-path "${pkgs.python312Packages.jedi-language-server}/bin")
+            (add-to-list 'exec-path "${pkgs.python312Packages.jedi}/bin")
+            (add-to-list 'exec-path "${pkgs.python312Packages.epc}/bin")
+            (add-to-list 'exec-path "${pkgs.python312Packages.python-lsp-server}/bin")
             (add-to-list 'exec-path "${pkgs.nixfmt}/bin")
             (add-to-list 'exec-path "${pkgs.nixpkgs-fmt}/bin")
             (add-to-list 'exec-path "${pkgs.libtool}/bin")
@@ -28,8 +40,9 @@ let
              (add-to-list 'exec-path "${pkgs.wl-clipboard-x11}/bin")
             (add-to-list 'exec-path "${pkgs.universal-ctags}/bin")
             (add-to-list 'exec-path "${pkgs.global}/bin")
-            (add-to-list 'exec-path "${pkgs.pandoc}/bin")
             (add-to-list 'exec-path "${pkgs.hugo}/bin")
+            (add-to-list 'exec-path "${pkgs.gh}/bin")
+            (add-to-list 'exec-path "${pkgs.jupyter}/bin")
           '';
         };
 
@@ -46,9 +59,22 @@ let
     epkgs:
     (with epkgs.melpaPackages; [
       pdf-tools
+      lsp-metals
+      window-purpose
       aio
+      async
+      #window-purpose
+      presentation
+      default-text-scale
+      #Documamentations
+      doct
+      #python
       jupyter
       ob-ipython
+      #sql
+      jedi
+      company-jedi
+      sql-sqlline
       #secrets
       password-menu
       consult-gh
@@ -124,6 +150,7 @@ let
       editorconfig
       xterm-color
       vterm
+      vterm-toggle
       cedit
       paredit
       detached
@@ -193,19 +220,39 @@ let
       tmux-pane
       magit-todos
       elfeed
+      pandoc-mode
       #org-elfeed
       exec-path-from-shell
       #hledger-mode
 
+    ]) ++ (with pkgs.emacsPackages; [
+      lsp-jedi
+      ob-rust
+      ob-nix
+      with-editor
+      ox-pandoc
+      elfeed-webkit
+      webkit-color-picker
+      epc
+      python-environment
+      ox-beamer-lecture
+      poporg
+      icicles
+      mmm-mode
+      edit-indirect
+      gnome-dark-style
+      thankful-eyes-theme
     ]) ++ (with epkgs.elpaPackages;
     let
       # for any trivialbuilds where version need be defined as rev
     in
     [
+
       system-packages
       eglot
+      sql-indent
       filladapt
-
+      #
       adaptive-wrap
       tempel
       yasnippet
@@ -234,7 +281,7 @@ let
           sha256 = "WHPV4VTq1/ahtJxRCN+qHHCYKE7YvJdyHNMesfhTM8Y=";
         };
       })
-
+      # Trivial builds
       # (epkgs.trivialBuild {
       #   pname = "rustowl";
       #   version = "v0.2.2";
@@ -353,7 +400,28 @@ in
     data = "$DRY_RUN_CMD mkdir -p ~/.emacs.d/autosave";
   };
 
-  #home.packages = with pkgs; [ dtach hledger marksman ];
+  home.packages = with pkgs;
+
+    [
+      jupyter
+      gh
+      pylint
+      yamlfmt
+      yamllint
+      gnumake # texlive.combine
+      # { inherit (texlive) scheme-context; }
+      #rust-analyzer
+      dtach
+      nixpkgs-fmt
+      markdownlint-cli2
+      wl-clipboard
+      xclip
+      pandoc
+      marksman
+      harper
+      ripgrep
+    ];
+
   services.emacs = {
     enable = true;
     package =

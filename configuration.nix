@@ -9,16 +9,25 @@
     ./sys/docker-compose.nix
     ./sys/postgres.nix
     ./sys/syncthing-ci.nix
+    inputs.nixos-hardware.nixosModules.lenovo-thinkpad-p52
+    inputs.nixos-hardware.nixosModules.common-gpu-nvidia
     inputs.windscribe-bin.nixosModules.default # Import the module
   ];
 
   # Bootloader
-  #boot.kernelParams = { ipv6.disable = true; };
+  boot.kernelParams = [
+    #ipv6.disable = true;
+    #nvidia-drm-moeset = 1;
+    #nvdidia-drm.fbdev = 1;
+    #nouveau.modset = 0;
+  ];
   #boot.loader.systemd-boot.netbootxyz.enable = true;
   boot.kernel.sysctl = {
     "net.ipv4.ip_forward" = "1";
     "net.ipv6.conf.all.forwarding" = "1";
   };
+  boot.blacklistedKernelModules =
+    [ "noveau" "nvidiafb" "nvidia-drm" "nvidia-uvm" "nvidia-modset" ];
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -39,9 +48,13 @@
     trusted-users = [ "root" "xameer" ];
     cores = 10; # don't use all available CPUs
     max-jobs = 40; # number of jobs (builds) in parallel
-    substituters = [ "https://watersucks.cachix.org" ];
+    substituters = [
+      "https://cache.nixos.org https://nixhelm.cachix.org"
+      "https://watersucks.cachix.org"
+    ];
     trusted-public-keys = [
       "watersucks.cachix.org-1:6gadPC5R8iLWQ3EUtfu3GFrVY7X6I4Fwz/ihW25Jbv8="
+      "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nixhelm.cachix.org-1:esqauAsR4opRF0UsGrA6H3gD21OrzMnBBYvJXeddjtY="
     ];
     #substituters = [ "https://nix-on-droid.cachix.org" ];
     # trusted-public-keys = [
@@ -59,6 +72,18 @@
 
   i18n.defaultLocale = "en_IN";
 
+  i18n.inputMethod = {
+    enable = true;
+    type = "ibus";
+    ibus.engines = with pkgs.ibus-engines; [
+      # Add your desired input engines here
+      m17n
+      uniemoji
+      #lohit # For Hi
+      # Add more engines as needed
+    ];
+  };
+
   i18n.extraLocaleSettings = {
     LC_ADDRESS = "en_IN";
     LC_IDENTIFICATION = "en_IN";
@@ -71,106 +96,102 @@
     LC_TIME = "en_IN";
   };
 
+  programs.dconf = {
+    enable = true;
+    # profiles.user = {
+    #   databases = [{
+    #     lockAll = true;
+    #     settings = {
+    #       # "org/maliit/keyboard/maliit" = {
+    #       #   enabled-languages = "['de']";
+    #       #   theme = "BreezeDark";
+    #       # };
+    #       # "org/gnome/desktop/wm/preferences" = { button-layout = ""; };
+    #     };
+    #   }];
+    # };
+  };
   # Enable the X11 windowing system.
   # services.xserver.enable = true;
   services.windscribe.enable = true;
-  # services.freshrss = {
-  #   enable = true;
-  #   virtualHost = "localhost";
-  #   defaultUser = "xam";
-  #   passwordFile = "/run/secrets/freshrss";
-  #   dataDir = "/var/lib/freshrss";
-  #   baseUrl = "https://freshrss.localhost";
-  #   database = { type = "sqlite"; };
-  # };
-  # services.freshrss = {
-  #   enable = true;
-  #   baseUrl = "http://localhost.fresh";
-  #   authType = "none";
-  # };
-  systemd.services.duckdns = {
-    description = "DuckDNS update service";
-    after = [ "network-online.target" "multi-user.target" ];
-    serviceConfig = { ExecStart = "/home/xameer/clone/update-duck.sh"; };
-  };
 
-  systemd.timers.duckdns = {
-    description = "Run DuckDNS update script periodically";
-    timerConfig = {
-      OnBootSec = "5m"; # Start 5 minutes after boot
-      OnUnitActiveSec = "1m"; # Run every hour
-    };
-    wantedBy = [ "timers.target" ];
-  };
   security.acme = {
     acceptTerms = true;
     defaults.email = "jasitis@gmail.com";
-    certs."xameer.duckdns.org" = {
-      dnsProvider = "duckdns";
-      environmentFile = "/home/xameer/clone/duckdns_token";
-      group = "nginx";
-    };
+    # certs."xameer.duckdns.org" = {
+    #   dnsProvider = "duckdns";
+    #   environmentFile = "/home/xameer/clone/duckdns_token";
+    #   group = "nginx";
+    # };
   };
+  services.freshrss = {
+    enable = true;
+    defaultUser = "xameer";
+    #   passwordFile = "/run/secrets/freshrss";
+    dataDir = "/var/lib/freshrss";
+    #   baseUrl = "https://freshrss.localhost";
+    database = { type = "sqlite"; };
+    authType = "none";
+    baseUrl = "http://localhost:8087";
+    extensions = with pkgs.freshrss-extensions;
+      [ youtube ] ++ [
+        (pkgs.freshrss-extensions.buildFreshRssExtension {
+          FreshRssExtUniqueId = "ThreePanesView";
+          pname = "threepanesview";
+          version = "1.14";
+          src = pkgs.fetchFromGitLab {
+            domain = "framagit.org";
+            owner = "nicofrand";
+            repo = "xextension-threepanesview";
+            rev = "3863ec5e3c0acdc33f0378cb8985b20dc9c810b7";
+            hash = "sha256-3dva36Wgia3/qJB1tH/7trja7KFY9DVrnCQwD6/dNPs=";
+          };
+        })
+        # (pkgs.freshrss-extensions.buildFreshRssExtension {
+        #   FreshRssExtUniqueId = "af_readability";
+        #   pname = "af-readability";
+        #   version = "1.14";
+        #   src = pkgs.fetchFromGitHub {
+        #     #domain = "github.com";
+        #     owner = "Niehztog";
+        #     repo = "freshrss-af-readability;
+        #     rev = "65d4f6818c25febe93a760425601b91a874b7f92";
+        #     hash = "";
+
+      ];
+
+  };
+
+  # services.jellyfin = {
+  #   enable = true;
+  #   openFirewall = false;
+  #   user = "xameer";
+  # };
+  # self hosting
   services.nginx = {
     enable = true;
     recommendedProxySettings = true;
     recommendedTlsSettings = true;
+
     virtualHosts = {
-      "xameer.duckdns.org" = {
-        useACMEHost = "xameer.duckdns.org";
-        forceSSL = true;
-        locations."/" = { proxyPass = "http://127.0.0.1:8081"; };
-      };
-      ${config.services.nixopts-search.host} = {
-        enableACME = true;
-        #forceSSL = true;
-        addSSL = true;
-        # mut exclus to enableacme
-        #useACMEHost = "localhost";
-        serverAliases = [ "*.localhost" ];
-        acmeRoot = "/var/lib/acme/localhost";
-        locations."/" = { root = "/var/www/localhost/opts"; };
-
-        listen = [
-          # ipv4 loopback
-          {
-            addr = "localhost";
-            port = 8089;
-          }
-          # ipv6 loopback
-          {
-            addr = "::0";
-            port = 8089;
-          }
-        ];
+      # "config.nextcloud.hostName" = {
+      #   listen = [{
+      #     addr = "127.0.0.1";
+      #     port = 8099;
+      #   }];
+      #};
+      # fix dbtype
+      #"jellyfin.home" = { locations."/".proxyPass = "http://127.0.0.1:8096"; };
+      freshrss = {
+        listen = [{
+          addr = "127.0.0.1";
+          port = 8087;
+        }];
+        serverName = "localhost";
       };
     };
   };
 
-  services.nixopts-search = {
-    enable = true;
-    compression = {
-      brotli.enable = true;
-      gzip.enable = true;
-    };
-    host = "localhost";
-
-    modules.nixos = {
-      title = "NixOS 25.05";
-
-      paths = import (pkgs.path + "/nixos/modules/module-list.nix");
-
-      origins = [{
-        base = pkgs.path + "/nixos/modules";
-        url = "https://github.com/NixOS/nixpkgs/tree/nixos-25.05/nixos/modules";
-      }];
-
-      specialArgs = {
-        inherit pkgs lib;
-        modulesPath = pkgs.path + "/nixos/modules/";
-      };
-    };
-  };
   #services.tailscale.enable = true;
   #Add Tailscale to your active programs.
   #  UDP-GRO-Forwarding
@@ -203,18 +224,19 @@
   # askpass and zsh
 
   services.xserver = {
-    layout = "us";
+    layout = "us,hi";
     xkbVariant = "";
     videoDrivers = [ "nvidia" ];
   };
   hardware.nvidia = {
-    package = config.boot.kernelPackages.nvidiaPackages.beta;
-    open = true;
-    modesetting.enable = true;
-    powerManagement = {
-      enable = true;
-      finegrained = false;
-    };
+    package = config.boot.kernelPackages.nvidiaPackages.stable;
+    open = false;
+    #nvdiaSettings = true;
+    modesetting.enable = lib.mkDefault true;
+    # powerManagement = {
+    #   enable = true;
+    #   finegrained = false;
+    # };
   };
   hardware.opengl = {
     enable = true;
@@ -227,11 +249,15 @@
       # NVIDIA is enabled by the NixOS NVIDIA hardware module.
     ];
 
-  # hardware.nvidia.prime = {
-  #   sync.enable = true;
-  #   intelBusId = "PCI:0:2:0";
-  #   nvidiaBusId = "PCI:1:0:0";
-  # };
+  hardware.nvidia.prime = {
+    sync.enable = true;
+    offload = {
+      enable = false;
+      #enableOffloadCmed = false;
+    };
+    intelBusId = "PCI:0:2:0";
+    nvidiaBusId = "PCI:1:0:0";
+  };
   hardware.graphics.enable = true;
   hardware.pulseaudio.enable = false;
   security.rtkit.enable = true;
@@ -283,7 +309,12 @@
   # Allow unfree packages
   nixpkgs.config = {
     allowUnfree = true;
-    cudaSupport = true;
+    #cudaSupport = true;
+    permittedInsecurePackages =
+      [ "python3.12-apache-airflow-2.7.3" "jitsi-meet-1.0.8043" ];
+    # set true for building non- x86_64-lunux pkgs
+    allowUnsupportedSystem = false;
+
   };
 
   # services.keyd = {
@@ -299,6 +330,15 @@
   #   AttrKeyboardIntegration=internal
   # '';
   # Exclude Core Apps From Being Installed.
+  #   environment.variables = {
+  #   GTK_IM_MODULE = "ibus";
+  # test
+  #   QT_IM_MODULE = "ibus";
+  #   XMODIFIERS = "@im=ibus";
+  #   LANG = "en_US.UTF-8";
+  #   LC_ALL = "en_US.UTF-8";
+  # };
+
   environment.gnome.excludePackages = (with pkgs; [
     atomix # puzzle game
     cheese # webcam tool
@@ -309,6 +349,12 @@
     #gnome-characters
     gnome-music
     gnome-photos
+    gnome-maps
+    gnome-calculator
+    gnome-contacts
+    gnome-text-editor
+    gnome-calendar # Exclude the GNOME Calendar
+    gnome-weather # Exclude GNOME Weather
     #gnome-terminal
     gnome-tour
     hitori # sudoku game
@@ -334,24 +380,39 @@
   };
 
   environment.etc."aspell.conf".text = ''
-    dict-dir ${pkgs.aspellWithDicts (ps: with ps; [ en ])}/lib/aspell
+    dict-dir ${
+      pkgs.aspellWithDicts (ps: with ps; [ en-science en-computers hi en ])
+    }/lib/aspell
   '';
   environment.extraInit = ''
     export PATH="$HOME/.local/bin:$PATH"
   '';
   environment.localBinInPath = true;
+  # environment.sessionVariables = {
+  #   WLR_NO_HARDWARE_CURSORS = 1;
+  #   XCURSOR_THEME = "default";
+  # };
 
   environment.systemPackages = with pkgs;
     [
       (aspellWithDicts (ps: with ps; [ cs en ]))
       unstable.enchant
       nixfmt
+      gnomeExtensions.appindicator
       sysprof
-      joplin-desktop
+      fastfetch
       multimarkdown
       nix-index
+      nix-doc
+      #fails to buil despite allowing
+      #unstable.python312.apache-airflow-2.7.3
       osquery
-      vllm
+      (builtins.getFlake "github:vst/opsops").packages.x86_64-linux.default
+      #(builtins.getFlake "github:cachix/secretspec").packages.x86_64-linux.default
+      dbus
+      simpleDBus
+      pkg-config
+      #vllm
       #snowflake-connector-python
       #gnomeExtensions.appindicator
       tlp
@@ -371,7 +432,7 @@
       docker-compose
       inputs.ddnPkg.packages.${system}.default
       #it-nomad
-      #(pkgs.callPackage ./pkgs/cli-ext.nix { })
+
       # docker-image-x86_64-linux = pkgs.pkgsCross.x86_64-linux.callPackage ./nix/docker-connector.nix { };
       #ublish-docker-image = pkgs.callPackage ./scripts/publish-docker-image.nix {
       #   docker-images = [
@@ -395,15 +456,14 @@
   programs.localsend.openFirewall = true;
   programs.extra-container.enable = true;
   programs.nix-ld.enable = true;
-  programs.nix-ld.package = nix-ld-rs;
-  programs.nix-ld.libraries = with pkgs;
-    [
-
-      # Add any missing dynamic libraries for unpackaged programs
-
-      # here, NOT in environment.systemPackages
-
-    ];
+  programs.nix-ld.libraries = with pkgs; [
+    hadoop
+    zlib
+    dbus
+    simpleDBus
+    openssl
+    stdenv.cc.cc
+  ];
   # fix interface names
   # programs.captive-browser = {
   #   enable = true;
@@ -456,7 +516,22 @@
   };
   # port binding
   # (elemAt config.services.sftpgo.settings.httpd.bindings 0).port
-
+  #  services.openbao = {
+  #   enable = true;
+  #   settings = {
+  #     ui = true;
+  #     plugin_directory = "/run/openbao/plugins";
+  #     listener.default = {
+  #       type = "tcp";
+  #       tls_acme_email = config.security.acme.defaults.email;
+  #       tls_acme_domains = [ "example.com" ];
+  #       tls_acme_disable_http_challenge = true;
+  #     };
+  #     cluster_addr = "http://127.0.0.1:8201";
+  #     api_addr = "https://example.com";
+  #     storage.raft.path = "/var/lib/openbao";
+  #   };
+  # };
   # services.waagent.enable = true;
   # services.waagent.provisioning.enable = true;
   # services.waagent.resourceDisk.format = "ext4";
@@ -497,6 +572,16 @@
     address = "0.0.0.0";
     port = 8081;
   }];
+  services.netdata.enable = true;
+  services.netdata.config = {
+    global = {
+      "page cache size" = 32; # max 32MB o memory
+      "update every" = 30; # 30s interval
+    };
+    ml = {
+      "enabled" = "yes"; # machine learning
+    };
+  };
   # port mapping
   systemd.network.config.addRouteTablesToIPRoute2 = true;
   networking.iproute2 = {

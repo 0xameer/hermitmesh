@@ -3,9 +3,9 @@
     TERMINAL = "xterm-kitty";
     TERMINFO_DIRS = "${pkgs.kitty.terminfo.outPath}/share/terminfo";
     SHELL = "zsh";
-    EDITOR = "${pkgs.emacs-nox} -nw -a \\ \\";
+    EDITOR = "${pkgs.emacs-nox}/bin/emacsclient -nw -a \\ \\";
     GIT_EDITOR = EDITOR;
-    VISUAL = "${pkgs.emacs-nox} -cna \\ \\";
+    VISUAL = "${pkgs.emacs-nox}/bin/emacs-30.1 -cna \\ \\";
   };
 
   programs.kitty = {

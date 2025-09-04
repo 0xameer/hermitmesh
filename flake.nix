@@ -11,6 +11,10 @@
     , nixpkgs
     , nixos-cli
     , sops-nix
+    , nixos-hardware
+    , opsops
+    , arion
+    , hercules-ci-agent
     , windscribe-bin
     , impermanence
     , nix2container
@@ -62,11 +66,21 @@
         nur.overlays.default
         nixgl.overlay
       ];
-      hsPkgs = pkgs.haskellPackages;
-      packageName = "hsApp"; # Add package name
-      jailbreakUnbreak = pkg:
-        pkgs.haskell.lib.doJailbreak (pkg.overrideAttrs (_: { meta = { }; }));
+
+      # (pkgs.python3Packages.buildPythonPackage rec {
+      #   name = "package2";
+      #   src = pkgs.fetchFromGitHub {
+      #     owner = "owner2";
+      #     repo = "repo2";
+      #     rev = "commit-or-tag";
+      #     sha256 = "hash";
+      #   };
+      # });
       ddn = ddnPkg.packages.${system}.default;
+      nixpkgs_2305 = import
+        (fetchTarball
+          "https://github.com/NixOS/nixpkgs/archive/refs/tags/23.05.tar.gz")
+        { };
       nixpkgsFor = forAllSystems (system:
         import nixpkgs {
           inherit system;
@@ -80,8 +94,20 @@
         inherit system;
         config.allowUnfree = true;
         config.allowBroken = true;
+        permittedInsecurePackages = [ "python3.12-apache-airflow-2.7.3" ];
       };
-      haskellPackages = unstable.haskell.packages.ghc928;
+
+      deployment = pkgs.effects.runArion {
+        name = "netdata";
+        modules = ./netdata-arion-compose.nix;
+        directory = ./data;
+        secretsMap.docker = "default-docker";
+        userSetupScript = ''
+                 # Uses secretsMap.docker value
+          writeDockerKey
+          useDockerHost 203.0.113.2 12376
+        '';
+      };
       nix2containerPkgs = nix2container.packages.x86_64-linux;
       ubuntu = nix2containerPkgs.nix2container.pullImage {
         imageName = "ubuntu";
@@ -138,136 +164,177 @@
         users.users.test.extraGroups = [ "wheel" ];
         security.sudo.wheelNeedsPassword = false;
       };
-      nixosModules.vm = { inputs, unstable, config, ... }: {
+      #kubectl api-resources , kind data objects from yml files
+      nixosModules.vm = { inputs, unstable, config, ... }:
+        let
 
-        # # Make VM output to the terminal instead of a separate window
-        # virtualisation.vmVariant.virtualisation.graphics = false;
-        system.stateVersion = "25.05";
-        imports = [
-          ./sys/runner.nix
-          ./sys/monitor.nix
-          inputs.sops-nix.nixosModules.sops
-        ];
-        #configFile = /etc/gitlab-runner/config.toml;
-        services.gitlab-runner2.enable = true;
-        services.gitlab-runner2.registrationConfigFile =
-          /etc/gitlab-runner/config.toml;
-        systemd.services.gitlab-runner.path = [ "/run/wrappers" ];
-        sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
-
-        services.k3s = {
-          enable = true;
-          tokenFile = config.sops.secrets.k3s_token.path;
-          serverAddr = "https://srv-cloud-0:6443";
-          gracefulNodeShutdown = {
-            enable = true;
-            shutdownGracePeriod = "1m30s";
+          nginxImage = pkgs.dockerTools.pullImage {
+            imageName = "nginx";
+            imageDigest =
+              "sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591";
+            hash = "sha256-Fh9hWQWgY4g+Cu/0iER4cXAMvCc0JNiDwGCPa+V/FvA=";
+            finalImageTag = "1.27.4-alpine";
           };
+        in
+        {
 
-          #tokenFile = config.sops.secrets."k3s_token".path;
-          role = "server";
-          # No need to download/run extra pods
-          extraFlags = [
-            "--disable-cloud-controller"
-            "--disable-network-policy"
-            "--disable=metrics-server"
-            "--disable=traefik"
-            "--disable=servicelb"
-            "--disable=local-storage"
+          # # Make VM output to the terminal instead of a separate window
+          # virtualisation.vmVariant.virtualisation.graphics = false;
+          system.stateVersion = "25.05";
+          imports = [
+            ./sys/runner.nix
+            ./sys/monitor.nix
+            ./zecrets.nix
+            inputs.sops-nix.nixosModules.sops
           ];
-        };
-        services.k3s.manifests.nginx.content = [
-          {
-            apiVersion = "v1";
-            kind = "Pod";
-            metadata = {
-              name = "nginx";
-              labels."app.kubernetes.io/name" = "proxy";
-            };
-            spec.containers = [{
-              name = "nginx";
-              image = "nginx:stable";
-              ports = [{
-                containerPort = 80;
-                name = "http-web-svc";
-              }];
-            }];
-          }
-          {
-            apiVersion = "v1";
-            kind = "Service";
-            metadata.name = "nginx-service";
-            spec = {
-              selector."app.kubernetes.io/name" = "proxy";
+          # fix gitlab runner name has to be same as specified in secrets.yaml
+          registrationConfigFile =
+            config.sops.secrets.gitlab-runner-reg-config.path;
 
-              ports = [{
-                name = "name-of-service-port";
-                protocol = "TCP";
-                port = 80;
-                targetPort = "http-web-svc";
-              }];
-            };
-          }
-        ];
-        environment.systemPackages = with pkgs; [
-          pulumi
-          pass
-          oath-toolkit
-          #(builtins.getFlake "github:budimanjojo/talhelper")
-          # talosctl
-          # talhelperPkg
-          # kubectl
-          # kubernetes-helm
-          # clusterctl
-          # cilium-cli
-          # bws
-        ];
-        services.pcscd.enable = true;
-        programs.zsh.enable = true;
-        programs.gnupg.agent = {
-          enable = true;
-          #pinentryFlavor = "curses";
-          pinentryPackage = pkgs.pinentry-curses;
-          enableSSHSupport = true;
-        };
-        programs.gnupg.package = pkgs.gnupg.override {
-          pinentry = pkgs.pinentry-curses;
-          guiSupport = false;
-        };
-        programs.git.enable = true;
-        virtualisation.vmVariant = {
-          # sharedDirectories = {
-          #   keys = {
-          #     source = "/etc/ssh";
-          #     target = "/etc/ssh";
-          #   };
-          # };
-          virtualisation.graphics = false;
-          # ssh using empty password as root
-          services.openssh = {
+          services.gitlab-runner2.enable = true;
+          services.gitlab-runner2.registrationConfigFile =
+            /etc/gitlab-runner/config.toml;
+          systemd.services.gitlab-runner.path = [ "/run/wrappers" ];
+          sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
+
+          services.k3s = {
             enable = true;
-            settings = {
-              PermitRootLogin = "yes";
-              PasswordAuthentication = true;
-              PermitEmptyPasswords = "yes";
-              UsePAM = false;
+            # todo
+            # deploy charts
+            # deploying pods
+            autoDeployCharts.hello-world = {
+              name = "hello-world";
+              repo = "https://helm.github.io/examples";
+              version = "0.1.0";
+              hash = "sha256-U2XjNEWE82/Q3KbBvZLckXbtjsXugUbK6KdqT5kCccM=";
+              # configure the chart values like you would do in values.yaml
+              values = {
+                replicaCount = 3;
+                serviceAccount.create = false;
+                servcie.port = 8080;
+              };
+            };
+
+            manifests.nginx.content = {
+              apiVersion = "v1";
+              kind = "Pod";
+              metadata = {
+                name = "nginx";
+                labels."app.kubernetes.io/name" = "proxy";
+              };
+              spec.containers = [
+                {
+                  name = "nginx";
+                  # or
+                  #          image = "${nginxImage.imageName}:${nginxImage.imageTag}";
+                  image = "nginx:1.14.2";
+                  ports = [{
+                    containerPort = 80;
+
+                    name = "http-web-svc";
+                  }];
+                }
+                {
+                  apiVersion = "v1";
+                  kind = "Service";
+                  metadata.name = "nginx-service";
+                  spec = {
+                    selector."app.kubernetes.io/name" = "proxy";
+
+                    ports = [{
+                      name = "pod";
+                      protocol = "TCP";
+                      port = 80;
+                      targetPort = "http-web-svc";
+                    }];
+                  };
+                }
+              ];
+            };
+            tokenFile = config.sops.secrets.k3s_token.path;
+            serverAddr = "https://srv-cloud-0:6443";
+            gracefulNodeShutdown = {
+              enable = true;
+              shutdownGracePeriod = "1m30s";
+            };
+
+            #tokenFile = config.sops.secrets."k3s_token".path;
+            role = "server";
+            # No need to download/run extra pods
+            extraFlags = [
+              "--disable-cloud-controller"
+              "--disable-network-policy"
+              "--disable=metrics-server"
+              "--disable=traefik"
+              "--disable=servicelb"
+              "--disable=local-storage"
+            ];
+          };
+
+          # #k3d cluster create \
+          # --k3s-server-arg "--kube-proxy-arg=conntrack-max-per-core=0" \
+          # --k3s-agent-arg "--kube-proxy-arg=conntrack-max-per-core=0"
+          environment.systemPackages = with pkgs; [
+            pulumi
+            pass
+            oath-toolkit
+            (builtins.getFlake
+              "github:budimanjojo/talhelper").packages.x86_64-linux.default
+            # talosctl
+            # talhelperPkg
+            kubectl
+            kube3d
+            # kubernetes-helm
+            clusterctl
+            # cilium-cli
+            # bws
+          ];
+          services.pcscd.enable = true;
+          programs.zsh.enable = true;
+          programs.gnupg.agent = {
+            enable = true;
+            #pinentryFlavor = "curses";
+            pinentryPackage = pkgs.pinentry-curses;
+            enableSSHSupport = true;
+          };
+          programs.gnupg.package = pkgs.gnupg.override {
+            pinentry = pkgs.pinentry-curses;
+            guiSupport = false;
+          };
+          programs.git.enable = true;
+          virtualisation.vmVariant = {
+            # sharedDirectories = {
+            #   keys = {
+            #     source = "/etc/ssh";
+            #     target = "/etc/ssh";
+            #   };
+            # };
+            virtualisation.graphics = false;
+            # ssh using empty password as root
+            services.openssh = {
+              enable = true;
+              settings = {
+                PermitRootLogin = "yes";
+                PasswordAuthentication = true;
+                PermitEmptyPasswords = "yes";
+                UsePAM = false;
+              };
+            };
+            users.mutableUsers = false;
+            users.users.root.hashedPassword = "";
+
+            virtualisation = {
+              memorySize = 4096;
+              cores = 2;
+              # forwardPorts = [{
+              #   from = "host";
+              #   host.port = 22;
+              #   guest.port = 22;
+              # }];
             };
           };
-          users.mutableUsers = false;
-          users.users.root.hashedPassword = "";
 
-          virtualisation = {
-            memorySize = 4096;
-            cores = 2;
-            # forwardPorts = [{
-            #   from = "host";
-            #   host.port = 22;
-            #   guest.port = 22;
-            # }];
-          };
         };
-
-      };
 
       nixosConfigurations = {
         linuxVM = nixpkgs.lib.nixosSystem {
@@ -349,6 +416,7 @@
             inherit inputs system unstable rycee-nurpkgs nix2container;
           };
           modules = [
+            nixos-hardware.nixosModules.lenovo-thinkpad-p52
             sops-nix.nixosModules.sops
             ./configuration.nix
             init-freedom.nixosModules.s6-init
@@ -380,6 +448,7 @@
         };
 
       };
+
       packages = forAllSystems (system: {
         linuxVM = self.nixosConfigurations.linuxVM.config.system.build.vm;
         # tests that involve interacting with the NixOS system itself
@@ -401,47 +470,40 @@
         devenv-up = self.devShells.${system}.default.config.procfileScript;
         devenv-test = self.devShells.${system}.default.config.test;
       });
+
       devShells = forAllSystems (system:
         let
           pkgs = nixpkgsFor.${system};
           neededPkgs = with pkgs; [
             zsh
+            bashInteractive
+            dbus
+            cargo-dist
+            cargo-tarpaulin
             # why just one?
             cargo
           ];
         in
         {
-          #packages.${packageName} = haskellPackages.callCabal2nix packageName self rec {};
-          # packages.${packageName} = pkgs.haskell.lib.overrideCabal mypackage (old: {
-          #  enableSharedExecutables = false;
-          #   enableSharedLibraries = false;
-          #   configureFlags = [
-          #     "--ghc-option=-optl=-static"
-          #     "--extra-lib-dirs=${pkgs.gmp6.override { withStatic = true; }}/lib"  # <- Added for libgmp
-          #     "--extra-lib-dirs=${pkgs.zlib.static}/lib" # <- Added for zlib
-          #     "--extra-lib-dirs=${pkgs.libffi.overrideAttrs (old: { dontDisableStatic = true; })}/lib" # <- Added for libffi
-          #     "--extra-lib-dirs=${pkgs.ncurses.override { enableStatic = true; }}/lib" # <- Added for libcurses
-          #   ];
-          # });
-          # also for buildbox and nanlibs on riscv
-          # copy-over-ssh = rec {
-          #   name = "copy-over-ssh";
-          #   source = builtins.readFile ./hm.copy-over-ssh.sh;
-          #   script = (pkgs.writeShellScriptBin name source).overrideAttrs
-          #     (old: {
-          #       buildCommand = ''
-          #         ${old.buildCommand}
-          #          patchShebangs $out'';
-          #     });
-          #   buildInputs = [ riscv-toolchain.newlib-nano ];
+          #   ci = pkgs.mkShell {
+          #   ENVIRONMENT = "prod";
+          #   OUT_URL = "https://schonfinkel.github.io/";
+          #   IS_CI = "1";
+          #   DOTNET_ROOT = "${dotnet}";
+          #   DOTNET_CLI_TELEMETRY_OPTOUT = "1";
+          #   LANG = "en_US.UTF-8";
+          #   buildInputs = [
+          #     dotnet
+          #     customEmacs
+          #     texenv
+          #   ] ++ tooling;
           # };
-          # git-flow does nothing like that.
-          #  dot-sync linear, cleaner commit history without merge commits.
-          # droid = pkgs.mkShellNoCC {
-          #   #writescriptbin
-          # };
+
+          # build OS shell, nocc no nixpkgs used here
           dot = pkgs.mkShellNoCC {
             buildInputs = with pkgs; [
+              bashInteractive
+
               (writeScriptBin "dot-clean" ''
                 nix-collect-garbage -d --delete-older-than 10d
               '')
@@ -469,44 +531,251 @@
 
             ];
           };
+          ciShell = devenv.lib.mkShell {
+            inherit inputs pkgs;
+            modules = [
+              ({ pkgs, lib, ... }: {
+                # packages = [
+                #   dotnet
+                #   texenv
+                # ] ++ tooling;
+
+                # env = {
+                #   ENVIRONMENT = "dev";
+                #   DOTNET_ROOT = "${dotnet}";
+                #   DOTNET_CLI_TELEMETRY_OPTOUT = "1";
+                #   LANG = "en_US.UTF-8";
+                #   PLANTUML_PATH = "${pkgs.plantuml}";
+                # };
+
+                scripts = {
+                  build.exec = "just build";
+                  graph.exec = "just graph";
+                  clean.exec = "just clean";
+                  publish.exec = "just publish";
+                };
+
+                enterShell = ''
+                  echo "Starting environment..."
+                '';
+              })
+            ];
+          };
+          scShell = devenv.lib.mkshell {
+            inherit inputs pkgs;
+            #venvDir = "./.venv";
+            modules = [{
+              languages.scala = {
+                enable = true;
+                mill.enable = true;
+                sbt.enable = true;
+              };
+              enterShell = ''
+                export SCALA_HOME=${pkgs.scala}/lib/scala-3.3.3
+                export PATH=$SCALA_HOME/bin:$PATH
+              '';
+            }];
+          };
+          goShell = devenv.lib.mkShell {
+            inherit inputs pkgs;
+            modules = [{
+              languages.go.enable = true;
+
+            }];
+          };
+
           pyShell = devenv.lib.mkShell {
             inherit inputs pkgs;
 
+            #venvDir = "./.venv";
             modules = [{
+
+              dotenv = { disableHint = true; };
               languages.python = {
                 enable = true;
+                #              venv.enable = true;
+                #               venv.requirements = ./requirements.txt;
+                #               poetry.enable = true;
                 uv = {
                   enable = true;
-                  sync.enable = true;
+                  # i use zsh not bash, but i can with
+                  # nix develop --impure -c $SHELL ? Nope
+                  # sync.enable = true;
+                  # sync.allExtras = true;
                 };
-                venv = {
-                  enable = true;
-                  #requirements =
-                };
+
               };
+              #"sqlite:.devenv/nix-eval-cache.db";
+              #env.DATABASE_URL = config.secretspec.secrets.DATABASE_URL;
 
               packages = with pkgs;
+                let
+                  eaf-install = pkgs.writeShellScriptBin "my-python-script" ''
+                    export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
+                    exec ${pkgs.python3}/bin/python3 /home/xameer/clone/dot/emacs.d/scripts/eaf-intsall.py "$@"
+                  '';
+                  my-python-packages = (python3.withPackages (ps:
+                    with ps; [
+                      # for runtime
+                      # epc
+                      #python-lsp-server
+                      #jedi-language-server
+                      #for webkit
+                      pandas
+                      requests
+                      sexpdata
+                      tld
+                      pyqt6
+                      #pyqt5-webkit
+                      pyqt6-sip
+                      pyqt6-webengine
+                      epc
+                      lxml # for eaf
+                      qrcode # eaf-file-browser
+                      pysocks # eaf-browser
+                      pymupdf # eaf-pdf-viewer
+                      pypinyin # eaf-file-manager
+                      psutil # eaf-system-monitor
+                      retry # eaf-markdown-previewer
+                      markdown
+                    ]));
+
+                in
                 [
+
+                  #test  python.pkgs.venvShellHook
+                  poetry
+                  jupyter
+                  httpfs2
+                  snowflake-cli
+                  openssl
+                  localstack
+                  streamlit
+                  spark
+                  openjdk
+                  hadoop
+                  bashInteractive
+                  airlift
+                  azure-cli
+                  # netdata
+                  # netdataCloud
+                  #apache-airflow
+                  #all unfree
+                  #snowsql
+                  #databricks-sql-cli
+                  #databricks-cli
+                  #dbx
+                  azure-cli-extensions.databricks
                   (python3.withPackages (ps:
                     with ps; [
+                      jedi-language-server
+                      jedit
+                      epc
+                      python-lsp-server
+                      eaf-install
+                      my-python-packages
+                      python-lsp-server
+                      # databricks azure/aws
+                      docstring-to-markdown
+                      azure-storage-blob
+                      azure-identity
+                      databricks-sql-connector
+                      databricks-cli
+                      papermill
+                      #comment-parser
+                      # pysail
+                      #unfree
+                      #databricks-connect
+                      # airflow
+
                       wheel # for building pip packages
                       jupyter
-                      pip
+                      jupyterlab
+                      boto3
+                      mrjob
+                      requests
+                      llm
+                      py4j
+                      #deltaspark
+                      spark
+                      findspark
+                      netdata-pandas
+                      deltalake
+                      duckdb
+                      awswrangler
+                      pandas
+                      gdown
+                      dask
+                      streamlit
+                      #llm-ls
+                      #jupyterlab-widgets
+                      #widgetsnbextension
+                      ipykernel
+                      pipx
+                      streamlit
+                      ibis
+                      torch
+                      matplotlib
+                      seaborn
+                      #ibis-framework
+                      #(nixpkgs_2305.python310.withPackages (ps: [ ps.torch ]))
+                      #vllm
+                      deltalake
+                      pylint
+                      pyspark
                       snowflake-connector-python
-                    ]))
+                      #TODO
+                      # (ps.buildPythonPackage rec {
+                      #   pname = "delta-spark";
+                      #   version = "YOUR_DESIRED_VERSION";
+                      #   src = pkgs.fetchPypi {
+                      #     inherit pname version;
+                      #     sha256 = "REPLACE_WITH_UPSTREAM_SHA256";
+
+                      #   };
+                      #   propagatedBuildInputs = [ ps.pyspark ];
+                      #   doCheck = false;
+                      # })
+                    ]
+
+                  ))
                 ];
               # pre-commit
-
+              pre-commit.hooks = {
+                isort.enable = true;
+                black.enable = true;
+                pylint.enable = true;
+                ruff = {
+                  enable = true;
+                  # entry =
+                  #   lib.mkForce "${pkgs.ruff}/bin/ruff --fix --ignore=E501";
+                };
+              };
               enterShell = ''
-                 export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
-                NIX_LD_LIBRARY_PATH = lib.makeLibraryPath [ stdenv.cc.cc openssl zlib ];
-                         #LD_LIBRARY_PATH=${pkgs.zlib}/lib:$LD_LIBRARY_PATH
-
-                       #   export
-                       #   PIP_PREFIX=$(pwd)/_build/pip_packages #Dir where built packages are stored
-                       # export PYTHONPATH="$PIP_PREFIX/${pkgs.python3.sitePackages}:$PYTHONPATH"
-                       # export PATH="$PIP_PREFIX/bin:$PATH"
-                       # unset SOURCE_DATE_EPOCH
+                                export SPARK_HOME=${pkgs.spark}
+                                export JAVA_HOME=${pkgs.openjdk}
+                                export PYTHONPATH=$SPARK_HOME/python:$SPARK_HOME/python/build:$PYTHONPATH
+                                export SPARK_DAEMON_JAVA_OPTS="-Dspark.eventLog.enabled=true -Dspark.history.fs.logDirectory=$sparkHistoryDir -Dspark.history.provider=org.apache.spark.deploy.history.FsHistoryProvider -Dspark.history.fs.cleaner.enabled=true -Dspark.history.fs.cleaner.interval=2d"
+                export SPARK_HISTORY_OPTS="-Dspark.eventLog.enabled=true -Dspark.history.fs.logDirectory=$sparkHistoryDir -Dspark.history.provider=org.apache.spark.deploy.history.FsHistoryProvider -Dspark.history.fs.cleaner.enabled=true -Dspark.history.fs.cleaner.interval=2d"
+                                export HADOOP_HOME=${pkgs.spark}/opt/hadoop
+                                export PATH=$PATH:$JAVA_HOME/bin:$SPARK_HOME/bin:$HADOOP_HOME/bin:$HADOOP_HOME/sbin
+                                export HADOOP_OPTS="$HADOOP_OPTS -Djava.library.path=$HADOOP_HOME/lib/native"
+                                export HADOOP_COMMON_LIB_NATIVE_DIR="$HADOOP_HOME/lib/native/"
+                                export SPARK_MASTER_HOST="thinkpad"
+                                export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${
+                                  pkgs.lib.makeLibraryPath [
+                                    pkgs.spark
+                                    pkgs.openjdk
+                                    pkgs.hadoop
+                                    pkgs.zlib
+                                    pkgs.openssl
+                                  ]
+                                };
+                                     #   export
+                                     #   PIP_PREFIX=$(pwd)/_build/pip_packages #Dir where built packages are stored
+                                     # export PYTHONPATH="$PIP_PREFIX/${pkgs.python3.sitePackages}:$PYTHONPATH"
+                                     # export PATH="$PIP_PREFIX/bin:$PATH"
+                                     # unset SOURCE_DATE_EPOCH
 
               '';
 
@@ -520,23 +789,36 @@
               languages.haskell = {
                 enable = true;
                 package =
-                  unstable.haskell.compiler.ghc98; # Replace 8107 with your desired GHC version
-                languageServer = unstable.haskell-language-server;
+                  pkgs.haskell.compiler.ghc984; # Replace 8107 with your desired GHC version
+                #languageServer = unstable.haskell-language-server;
                 #withHoogle = true;
               };
               #remove with if error
               #services.hoogle.enable = true;
-              packages = with haskellPackages;
+              # fod allows caching rebuilds , not ifd, sandboxed for mkDerivation
+              packages = with pkgs.haskellPackages;
                 [
                   #hie-core
+                  #A Haskell backend kernel for the Jupyter project
+                  haskell-language-server
+                  ihaskell
+                  #static-ls
+                  #splitmix
+                  #(haskell.lib.doJailbreak haskellPackages.pandoc-logic-proof)
+                  QuickCheck
+                  # iohk depends on compat try later
+                  #nix-tools
                   implicit-hie
                   hasktags
+                  #pandoc-types
+                  pandoc-cli
                   hspec-expectations
                   hspec-formatter-github
                   hspec-need-env
-                  hspeck-setup
-                  hspeck-golden
-                  #haskell-language-server
+                  #hspeck-setup
+                  #hspeck-golden
+                  # also available in nixpkgs
+
                   unstable.cabal-install
                   cabal2nix
                   hoogle
@@ -544,8 +826,8 @@
                   stylish-haskell
                   #stack
                   cabal2nix
-                  summoner-tui
-                  turtle
+                  #summoner-tui
+                  #turtle
                   #project modules
                   #base
                   extensions
@@ -553,10 +835,17 @@
                   tasty-bench
                   tasty-discover
                   tasty
+                  #stackage-cli
                   #hackage modules need be loeaded
                   hlint
                   #liquidhaskell-cabal
-                ] ++ [ pkgs.zlib ];
+                ] ++ [
+                  pkgs.zlib
+                  pkgs.pkg-config
+                  pkgs.ghciwatch
+                  pkgs.ghcid
+                  pkgs.hugo
+                ];
               #inputsFrom = builtins.attrValues self.packages.${system};
               #git-hooks.hooks.fourmolu.settings.defaultExtensions = [ "lhs" "hs" ];
               pre-commit.hooks = {
@@ -567,10 +856,15 @@
               };
               # loading of direnv doesn't complete with this
               enterShell = ''
+
+                export STACK_HOME=${pkgs.stack}/bin/stack
                 export LD_LIBRARY_PATH=${pkgs.zlib}/lib:$LD_LIBRARY_PATH
               '';
             }];
           };
+          # monitor infra
+
+          # programming envs for emacs
           # devenv hooks for emacs
           rsShell = devenv.lib.mkShell {
             inherit inputs pkgs;
@@ -606,6 +900,20 @@
                 rustfmt.enable = true;
 
               };
+
+              enterTest = ''
+                cargo test --all
+              '';
+
+              scripts.test-cli-integration.exec = ''
+                # Build the CLI for integration tests
+                cargo build --release
+                export PATH="$PWD/target/release:$PATH"
+
+                # Run CLI integration tests
+                bash tests/cli-integration.sh
+              '';
+
               processes = { backend.exec = "cargo watch -x run"; };
               # services.postgres = {
               #   enable = true;
@@ -615,7 +923,8 @@
               # };
               env.NIX_LD = pkgs.lib.fileContents
                 "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
-              packages = with pkgs; [ cargo zsh zlib rust-script ];
+
+              packages = with pkgs; [ dbus cargo zsh zlib rust-script ];
               env.NIX_LD_LIBRARY_PATH =
                 "${pkgs.lib.makeLibraryPath neededPkgs}";
               enterShell = ''
@@ -664,6 +973,19 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nixos-hardware = {
+      url = "github:Nixos/nixos-hardware/master";
+      #inputs.nixpkgs.follows = "nixos";
+    };
+    hercules-ci-agent.url = "github:hercules-ci/hercules-ci-agent/master";
+    arion.url = "github:hercules-ci/arion";
+    opsops = { url = "github:vst/opsops"; };
+    #k3s
+
+    nixidy = {
+      url = "github:arnarg/nixidy";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     nix-on-droid = {
       url = "github:nix-community/nix-on-droid/release-24.05";
@@ -674,7 +996,7 @@
       url = "github:Tom-Hubrecht/nixopts-search";
       flake = false;
     };
-    #talhelper.url = "github:budimanjojo/talhelper";
+    talhelper.url = "github:budimanjojo/talhelper";
     windscribe-bin = {
       url = "github:itzderock/windscribe-nix"; # Or path:/path/to/local/repo
       inputs.nixpkgs.follows = "nixpkgs";
@@ -723,8 +1045,7 @@
       # to avoid problems caused by different versions of nixpkgs.
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    ihaskell.url = "github:IHaskell/IHaskell";
-    ihaskell.flake = false;
+
     nur.url = "github:nix-community/NUR";
     devshell = {
       url = "github:numtide/devshell";

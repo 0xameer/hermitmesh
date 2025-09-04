@@ -1,3 +1,4 @@
+
 * Imported Feeds            :elfeed:
 ** [[https://justine.smithies.me.uk/atom.xml][Justine Smithies blog]]
 ** [[https://ryanleesipes.me/feed/][Ryan Lee Sipes]]
@@ -8,8 +9,6 @@
 ** [[https://cryspen.com/index.xml][Cryspen]]
 ** [[http://feeds.feedburner.com/masterzen][Masterzen’s Blog]]
 ** [[https://rya.nc/feeds/all.atom][rya.nc]]
-** [[https://rya.nc/feeds/all.rss][rya.nc]]
-** [[https://bsky.app/profile/did:plc:eata5optbwzfharhpovudxdq/rss][@rya.nc - Ryan Castellucci 🜬]]
 ** [[https://thejpster.org.uk/atom.xml][JP's Website]]
 ** [[https://bugwhisperer.dev/atom.xml][Andie Keller]]
 ** [[https://www.ductile.systems/rss/][Ductile Systems]]
@@ -88,17 +87,13 @@
 ** [[https://www.joachim-breitner.de/blog_feed.rss][nomeata’s mind shares]]
 ** [[https://richardzach.org/feed/][Richard Zach]]
 ** [[https://richardzach.org/comments/feed/][
-	Comments for Richard Zach	]]
+Comments for Richard Zach	]]
 ** [[https://openlogicproject.org/feed/][Open Logic Project]]
-** [[https://openlogicproject.org/comments/feed/][
-	Comments for Open Logic Project	]]
+
 ** [[http://www.waltervansuijlekom.nl/feed/][Walter van Suijlekom]]
-** [[http://www.waltervansuijlekom.nl/comments/feed/][
-	Comments for Walter van Suijlekom	]]
-** [[http://www.waltervansuijlekom.nl/home/feed/][
-	Comments on: Home	]]
+
 ** [[https://virtualabs.fr/feeds/all.atom.xml][virtualabs.fr]]
-** [[https://virtualabs.fr/feeds/all.rss.xml][virtualabs.fr]]
+
 ** [[https://pixelfed.fr/users/hecate.atom][hecate on Pixelfed]]
 ** [[https://music.glitchbra.in/index.xml][Now Playing]]
 ** [[https://roscidus.com/blog/atom.xml][Thomas Leonard's blog]]

@@ -8,10 +8,13 @@
     #./syncthing.nix
     ./tmux.nix
     ./zsh.nix
+    ./fonts.nix
     ./eza.nix
     ./fzf.nix
     ./kitty.nix
     ./sops.nix
+    ./bottom.nix
+    #./mpv.nix
     #./postgresql.nix
     #./podman-workaround.nix
   ];
