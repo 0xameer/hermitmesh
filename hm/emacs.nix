@@ -18,12 +18,12 @@ let
 
             (add-to-list 'exec-path "${pkgs.jdk23_headless}/bin")
             (add-to-list 'exec-path "${pkgs.stack}/bin")
+            (add-to-list 'exec-path "${pkgs.ormolu}/bin")
              (add-to-list 'exec-path "${pkgs.pkg-config}/bin")
               (add-to-list 'exec-path "${pkgs.zlib}/bin")
             (add-to-list 'exec-path "${unstable.haskell.compiler.ghc984}/bin")
             (add-to-list 'exec-path "${pkgs.haskellPackages.haskell-language-server}/bin")
             (add-to-list 'exec-path "${pkgs.haskellPackages.pandoc-cli}/bin")
-
             (add-to-list 'exec-path "${pkgs.sqlite}/bin")
             (add-to-list 'exec-path "${pkgs.rust-analyzer}/bin")
             (add-to-list 'exec-path "${pkgs.python312Packages.jedi-language-server}/bin")
@@ -37,7 +37,7 @@ let
             (add-to-list 'exec-path "${pkgs.xclip}/bin")
             (add-to-list 'exec-path "${pkgs.wl-clipboard}/bin")
             (add-to-list 'exec-path "${pkgs.hledger}/bin")
-             (add-to-list 'exec-path "${pkgs.wl-clipboard-x11}/bin")
+            (add-to-list 'exec-path "${pkgs.wl-clipboard-x11}/bin")
             (add-to-list 'exec-path "${pkgs.universal-ctags}/bin")
             (add-to-list 'exec-path "${pkgs.global}/bin")
             (add-to-list 'exec-path "${pkgs.hugo}/bin")
@@ -60,9 +60,15 @@ let
     (with epkgs.melpaPackages; [
       pdf-tools
       lsp-metals
+      lua-mode
       window-purpose
       aio
+      telega
+      meow-tree-sitter
       async
+      aria2
+      torrent-mode
+
       #window-purpose
       presentation
       default-text-scale
@@ -227,6 +233,7 @@ let
 
     ]) ++ (with pkgs.emacsPackages; [
       lsp-jedi
+      ormolu
       ob-rust
       ob-nix
       with-editor
@@ -247,12 +254,12 @@ let
       # for any trivialbuilds where version need be defined as rev
     in
     [
-
       system-packages
       eglot
+
       sql-indent
       filladapt
-      #
+      ement
       adaptive-wrap
       tempel
       yasnippet

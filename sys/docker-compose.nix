@@ -1,6 +1,6 @@
 # Auto-generated using compose2nix v0.3.2-pre.
 { pkgs, lib, config, ... }:
-
+# replace hasura with pstgresml
 {
   # Runtime
   virtualisation.podman = {
@@ -62,7 +62,7 @@
       "PG_DATABASE_URL" =
         "postgresql://data_user:data_password@data:5432/data_db";
     };
-    ports = [ "8080:8080/tcp" ];
+    ports = [ "8090:8090/tcp" ];
     dependsOn = [ "data" "meta" ];
     log-driver = "journald";
     extraOptions =

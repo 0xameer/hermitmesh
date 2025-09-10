@@ -181,6 +181,14 @@
       #   }];
       #};
       # fix dbtype
+      # it worked
+      # hoogle-server = {
+      #   listen = [{
+      #     addr = "127.0.0.1";
+      #     port = 8080;
+      #   }];
+      #   serverName = "hoogle.thinkpad";
+      # };
       #"jellyfin.home" = { locations."/".proxyPass = "http://127.0.0.1:8096"; };
       freshrss = {
         listen = [{
@@ -192,9 +200,38 @@
     };
   };
 
+  # systemd.services.hoogle-server = {
+  #   description = "Hoogle Server";
+  #   after = [ "network.target" ];
+  #   wantedBy = [ "multi-user.target" ];
+  #   serviceConfig = {
+  #     ExecStart =
+  #       "${pkgs.haskellPackages.hoogle}/bin/hoogle server --port=8080";
+  #     Restart = "always";
+  #     RestartSec = "5s";
+  #     Type = "simple";
+  #     User = "xameer"; # replace with your user
+  #   };
+  #   enable = true;
+  # };
+
   #services.tailscale.enable = true;
   #Add Tailscale to your active programs.
   #  UDP-GRO-Forwarding
+  # google who?
+
+  services.whoogle-search = {
+    enable = true;
+    # port 5000
+    extraEnv = {
+      #WHOOGLE_PROXY_TYPE = "socks5h";
+      #WHOOGLE_PROXY_LOC = "127.0.0.1:8320";
+      WHOOGLE_CONFIG_COUNTRY = "US";
+      WHOOGLE_CONFIG_LANGUAGE = "lang_en";
+      WHOOGLE_CONFIG_SEARCH_LANGUAGE = "lang_en";
+      WHOOGLE_CONFIG_THEME = "dark";
+    };
+  };
   services.tailscale = {
     enable = true;
 
@@ -641,94 +678,6 @@
   #   user = "readarr";
   #   #group = "readarr";
   # };
-
-  # systemd.services.tailscale-autoconnect = {
-
-  #   description = "Automatic connection to Tailscale";
-
-  #   # make sure tailscale is running before trying to connect to tailscale
-
-  #   after = [ "network-pre.target" "tailscale.service" ];
-
-  #   wants = [ "network-pre.target" "tailscale.service" ];
-
-  #   wantedBy = [ "multi-user.target" ];
-
-  #   # set this service as a oneshot job
-
-  #   serviceConfig.Type = "oneshot";
-
-  #   # have the job run this shell script
-
-  #   script = with pkgs; ''
-
-  #     # wait for tailscaled to settle
-
-  #     sleep 2
-
-  #     # check if we are already authenticated to tailscale
-
-  #     status="$(${tailscale}/bin/tailscale status -json | ${jq}/bin/jq -r .BackendState)"
-
-  #     if [ $status = "Running" ]; then # if so, then do nothing
-
-  #     exit 0
-
-  #     fi
-
-  #     # otherwise authenticate with tailscale
-
-  #     ${tailscale}/bin/tailscale up -authkey tskey-examplekeyhere # get this from admin console
-
-  #   '';
-  # };
-  #   services.tt-rss = {
-  #   enable = true;
-  #   database = {
-  #     type = "pgsql";
-  #   };
-  #   selfUrlPath = "http://<Host>";
-  #   virtualHost = "<Host>";
-  #   pluginPackages = [ (pkgs.callPackage ./freshapi.nix {}) ];
-  # };
-  # virtualHosts."<HOST from above>" = {
-  #     locations."~ /plugins\\.local/.*/api/.*\\.php(/|$)" = {
-  #       extraConfig = ''
-  #         fastcgi_split_path_info ^(.+\.php)(/.+)$;
-  #         try_files $fastcgi_script_name =404;
-  #         set $path_info $fastcgi_path_info;
-  #         fastcgi_param PATH_INFO $path_info;
-  #         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-  #         fastcgi_pass unix:/run/phpfpm/tt-rss.sock;
-  #         include ${config.services.nginx.package}/conf/fastcgi_params;
-  #         fastcgi_index index.php;
-  #       '';
-  #     };
-  # };
-  # networking.firewall.extraCommands = "iptables -t nat -A POSTROUTING -d <destination_ip> -p tcp -m tcp --dport <destination_port> -j MASQUERADE";
-  # networking = {
-  #   firewall.extraCommands =
-  #     "iptables -t nat -A POSTROUTING -d 192.168.171.5 -p udp -m udp --dport 1194 -j MASQUERADE";
-  #   nat.forwardPorts = [{
-  #     proto = "udp";
-  #     sourcePort = 11194;
-  #     destination = "192.168.171.5:1194";
-  #   }];
-  # };
-  #   networking.nat = {
-  #   enable = true;
-  #   internalIPs = [ "192.168.2.0/24" "192.168.3.0/24" "192.168.4.0/24" ];
-  #   internalInterfaces = [ "enp2s0" "enp3s0" "enp4s0" ];
-  #   externalInterface = "eth0";
-  #   forwardPorts = [
-  #     { destination = "127.0.0.1"; sourcePort = 5001;}
-  #   ];
-  # };
-  # services.autossh.sessions = [{
-  #   extraArguments = "-N -D8080 socksuser@123.123.123.123";
-  #   name = "sshproxy";
-  #   user = "socksuser";
-  # }];
 
   programs.git.enable = true;
   services.emacs.enable = true;

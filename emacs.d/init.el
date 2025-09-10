@@ -632,6 +632,12 @@
   :config (progn
             (setq format-all-show-errors nil)))
 
+(use-package ormolu
+  :hook (haskell-mode . ormolu-format-on-save-mode)
+  :bind
+  (:map haskell-mode-map
+        ("C-c r" . ormolu-format-buffer)))
+
 (use-package apheleia
   :defer 11                             ; load after format-all for hook ordering?
   ;;:init (exec-path-from-shell-initialize)
@@ -641,6 +647,7 @@
                   '("shfmt"))
             (setq apheleia-formatters
                   (append apheleia-formatters '((nixpkgs-fmt "nixpkgs-fmt")
+                                                ;;(ormolu . ("ormolu" "--stdin-input-file" filepath)
                                                 (prettier-gotmpl
                                                  ("prettier" "--stdin-filepath" filepath
                                                   "--parser=go-template" (apheleia-formatters-js-indent "--use-tabs" "--tab-width"))))))
@@ -649,6 +656,9 @@
             (setq apheleia-mode-alist (append apheleia-mode-alist '((nix-ts-mode . nixpkgs-fmt)
                                                                     (nix-mode . nixpkgs-fmt)
                                                                     (yaml-mode . yamlfmt)
+                                                                    ;;(haskell-mode . ormolu)
+                                                                    (rust-mode . rustfmt)
+                                                                    ;;(javascript-mode .)
                                                                     (go-ts-mode . prettier-gotmpl)
                                                                     )))
             (add-hook 'apheleia-mode-hook #'turn-off-format-all-mode))
@@ -658,8 +668,102 @@
 ;; (when (eq system-type 'gnu/linux)
 ;; (string-match " nixos " (shell-command-to-string "uname -a"))
 ;;       )
+;; chat
+(use-package erc
+  :custom
+  (erc-autojoin-channels-alist '(("freenode.net" "#elvish" "#hammerspoon"
+                                  "#org-mode")))
+  (erc-autojoin-timing 'ident)
+  (erc-fill-function 'erc-fill-static)
+  (erc-fill-static-center 22)
+  (erc-hide-list '("JOIN" "PART" "QUIT"))
+  (erc-lurker-hide-list '("JOIN" "PART" "QUIT"))
+  (erc-lurker-threshold-time 43200)
+  (erc-nick "zzamboni")
+  (erc-prompt-for-nickserv-password nil)
+  (erc-server-reconnect-attempts 5)
+  (erc-server-reconnect-timeout 3)
+  (erc-track-exclude-types '("JOIN" "MODE" "NICK" "PART" "QUIT"
+                             "324" "329" "332" "333" "353" "477"))
+  :config
+  (add-to-list 'erc-modules 'notifications)
+  (add-to-list 'erc-modules 'spelling)
+  (erc-services-mode 1)
+  (erc-update-modules))
+;; machine irc.libera.chat login NICK password ***
+;;(setq telega-symbol-unread "\U0001f10c")
+(setq telega-use-tracking-for '(or unmuted mention))
+
+(use-package lua-mode
+  :ensure t
+  :defer t
+  :mode "\\.lua\\'")
+
+(use-package telega
+  :commands telega
+  :config
+  (setq telega-use-tracking-for '(or unmuted mention)
+        telega-completing-read-function #'completing-read
+        telega-msg-rainbow-title t
+        telega-chat-fill-column 75)
+
+  ;; (when (eq dw/current-distro 'void)
+  ;;   (setq telega-server-libs-prefix "/usr"))
+  )
+(defun erc-libera ()
+  (interactive)
+  (erc-tls :server    "irc.libera.chat"
+           :port      6697
+           :nick      "NICK"
+           :full-name "FULL_NAME"))
+(use-package ement
+  :commands ement-connect
+  :custom
+  (ement-notify-dbus-p nil) ;; Turn off notifications
+  (ement-sessions-file "~/.cache/ement.el")
+  (ement-room-list-default-keys
+   '(;; Group all invitations (this group will appear first since the rooms are
+     ;; already sorted first).
+     ((membership :status 'invite))
+
+     ;; Group all left rooms (this group will appear last, because the rooms are already
+     ;; sorted last).
+     ((membership :status 'leave))
+
+     ;; Group all favorite rooms, which are already sorted first.
+     (favourite)
+
+     ;; Group all low-priority rooms, which are already sorted last.
+     (low-priority)
+
+     ;; Group other rooms which are unread.
+     (unread)
+     (people)
+     freshness)))
 
 
+;;; torrents
+(use-package torrent-mode
+  :mode ("\\.torrent\\'" . 'torrent-mode))
+(use-package aria2
+  :custom
+  (aria2-start-rpc-server t))
+(defun torrent-do-download-selected (dest-dir)
+  "Download ARG entries."
+  (interactive
+   (list (read-directory-name "Directory: "
+                              (or (dired-dwim-target-directory)
+                                  aria2-download-directory)
+                              nil
+                              t))
+   'torrent-mode)
+  ;; ensure aria2 is started
+  (with-current-buffer (get-buffer-create aria2-list-buffer-name)
+    (aria2-mode))
+  (addTorrent aria2--cc original-buffer-file-name
+              :select-file (seq-map #'car (tablist-get-marked-items))
+              :dir (expand-file-name dest-dir)))
+;;; end of torrents
 
 (use-package pdf-tools
   ;;:custom

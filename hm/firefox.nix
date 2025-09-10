@@ -1,8 +1,7 @@
 { config, lib, pkgs, nixgl, system, rycee-nurpkgs, ... }:
 let
-  disroot-domain = "apps.disroot.org";
+  domain = "apps.disroot.org";
 
-  domain = "4get.joygnu.org";
   lock-false = {
     Value = false;
     Status = "locked";
@@ -71,7 +70,7 @@ in
       search.engines = {
         "disroot" = {
           urls = [{
-            template = "https://disroot.${disroot-domain}/web";
+            template = "https://disroot.${domain}/web";
             params = [{
               name = "s";
               value = "{searchTerms}";

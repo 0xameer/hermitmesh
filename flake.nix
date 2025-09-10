@@ -14,6 +14,7 @@
     , nixos-hardware
     , opsops
     , arion
+    , nixvim
     , hercules-ci-agent
     , windscribe-bin
     , impermanence
@@ -42,6 +43,7 @@
       #   genAttrs [ "x86_64-linux" ]
       #     (system: function nixpkgs.legacyPackages.${system});
       # replace import nixpkgs with cached nixpkgs ie legacy
+
       forAllSystems = nixpkgs.lib.genAttrs nixpkgs.lib.platforms.unix;
       configArgs = {
         inherit inputs;
@@ -92,6 +94,7 @@
       inherit (inputs.nixpkgs.lib) nixosSystem;
       pkgs = import nixpkgs {
         inherit system;
+
         config.allowUnfree = true;
         config.allowBroken = true;
         permittedInsecurePackages = [ "python3.12-apache-airflow-2.7.3" ];
@@ -435,7 +438,10 @@
             {
               home-manager.useGlobalPkgs = true;
               home-manager.useUserPackages = true;
-              home-manager.sharedModules = [ sops-nix.homeManagerModules.sops ];
+              home-manager.sharedModules = [
+                sops-nix.homeManagerModules.sops
+                inputs.nixvim.homeModules.nixvim
+              ];
               home-manager.extraSpecialArgs = {
                 flake-inputs = inputs // { inherit nixpkgsFor; };
                 inherit inputs rycee-nurpkgs system unstable nixgl;
@@ -449,27 +455,32 @@
 
       };
 
-      packages = forAllSystems (system: {
-        linuxVM = self.nixosConfigurations.linuxVM.config.system.build.vm;
-        # tests that involve interacting with the NixOS system itself
-        # use cabal2nix
-        #test = pkgs.testers.runNixOSTest ./vm.nix;
-        amuse = nix2containerPkgs.nix2container.buildImage {
-          name = "amuse";
-          fromImage = ubuntu;
-          copyToRoot = pkgs.buildEnv {
-            name = "amusing-layer";
-            paths = [ pkgs.gnumake ];
-            pathsToLink = [ "/bin" ];
-          };
-        };
+      packages = forAllSystems (system:
+        let
 
-        #default = servicesMod.config.outputs.package;
-        #test = self.packages.${system}.${packageName};
-        ci = self.devShells.${system}.default.ci;
-        devenv-up = self.devShells.${system}.default.config.procfileScript;
-        devenv-test = self.devShells.${system}.default.config.test;
-      });
+        in {
+
+          linuxVM = self.nixosConfigurations.linuxVM.config.system.build.vm;
+          # tests that involve interacting with the NixOS system itself
+          # use cabal2nix
+          #test = pkgs.testers.runNixOSTest ./vm.nix;
+
+          amuse = nix2containerPkgs.nix2container.buildImage {
+            name = "amuse";
+            fromImage = ubuntu;
+            copyToRoot = pkgs.buildEnv {
+              name = "amusing-layer";
+              paths = [ pkgs.gnumake ];
+              pathsToLink = [ "/bin" ];
+            };
+          };
+
+          #default = servicesMod.config.outputs.package;
+          #test = self.packages.${system}.${packageName};
+          ci = self.devShells.${system}.default.ci;
+          devenv-up = self.devShells.${system}.default.config.procfileScript;
+          devenv-test = self.devShells.${system}.default.config.test;
+        });
 
       devShells = forAllSystems (system:
         let
@@ -483,6 +494,7 @@
             # why just one?
             cargo
           ];
+
         in
         {
           #   ci = pkgs.mkShell {
@@ -621,6 +633,12 @@
                       #python-lsp-server
                       #jedi-language-server
                       #for webkit
+                      korvus
+                      psycopg
+                      psycopg-pool
+                      langchain
+                      pgcat
+                      postgresml-django
                       pandas
                       requests
                       sexpdata
@@ -781,6 +799,58 @@
 
             }];
           };
+          jsShell = devenv.lib.mkShell {
+            inherit inputs pkgs;
+            modules = [
+              ({ pkgs, ... }: {
+                languages.ruby.enable = true;
+                languages.javascript = {
+                  package = pkgs.nodejs_20;
+                  enable = true;
+                  npm.install.enable = true;
+                  corepack.enable = true;
+                };
+
+                packages = with pkgs; [
+                  actionlint
+                  alejandra
+                  hugo
+                  sass
+                  sassc
+                  imagemagick_light
+                  trimage
+                  #mkdocs
+                  #reveal-md
+                  #dart-saas
+                  html-proofer
+                  (ruby.withPackages (p: with p; [ listen sass sassc ]))
+                  #awscli2
+                ];
+                # configure process, services and scripts from yblog/tools
+                pre-commit = {
+                  hooks = {
+                    actionlint.enable = true;
+                    alejandra.enable = true;
+                    eslint.enable = true;
+                    markdownlint = {
+                      enable = true;
+                      excludes = [ "node_modules" ];
+                    };
+                    prettier = {
+                      enable = true;
+                      excludes = [ "flake.lock" ];
+                    };
+                  };
+
+                  settings.markdownlint.config = { MD013.code_blocks = false; };
+                };
+
+                enterShell = ''
+                  export PATH="${pkgs.rubyPackages_3_4.sassc}/bin/sassc:${pkgs.rubyPackages_3_4.sass}/bin/sass:$PATH"
+                '';
+              })
+            ];
+          };
 
           hsShell = devenv.lib.mkShell {
             inherit inputs pkgs;
@@ -802,6 +872,8 @@
                   #A Haskell backend kernel for the Jupyter project
                   haskell-language-server
                   ihaskell
+                  # jailbreak
+                  #langchain-hs
                   #static-ls
                   #splitmix
                   #(haskell.lib.doJailbreak haskellPackages.pandoc-logic-proof)
@@ -835,14 +907,19 @@
                   tasty-bench
                   tasty-discover
                   tasty
+                  hspec
                   #stackage-cli
                   #hackage modules need be loeaded
                   hlint
                   #liquidhaskell-cabal
                 ] ++ [
                   pkgs.zlib
+                  pkgs.binutils
+                  pkgs.gmp
+                  pkgs.ncurses
                   pkgs.pkg-config
                   pkgs.ghciwatch
+                  pkgs.libz
                   pkgs.ghcid
                   pkgs.hugo
                 ];
@@ -856,9 +933,23 @@
               };
               # loading of direnv doesn't complete with this
               enterShell = ''
-
                 export STACK_HOME=${pkgs.stack}/bin/stack
-                export LD_LIBRARY_PATH=${pkgs.zlib}/lib:$LD_LIBRARY_PATH
+                export PKG_CONFIG_PATH="${pkgs.zlib}/lib/pkgconfig:${pkgs.gmp}/lib/pkgconfig:${pkgs.ncurses}/lib/pkgconfig";
+                export C_INCLUDE_PATH="${pkgs.zlib}/include:${pkgs.gmp}/include:${pkgs.ncurses}/include";
+                export  LIBRARY_PATH="${pkgs.zlib}/lib:${pkgs.gmp}/lib:${pkgs.ncurses}/lib:${pkgs.libz}/lib:$LIBRARY_PATH";
+
+                 export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${
+                   pkgs.lib.makeLibraryPath [
+                     pkgs.pkg-config
+                     pkgs.binutils
+                     pkgs.gmp
+                     pkgs.libz
+                     pkgs.ncurses
+                     pkgs.zlib
+                     pkgs.openssl
+                   ]
+                 };
+
               '';
             }];
           };
@@ -987,6 +1078,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    nixvim = {
+      url = "github:nix-community/nixvim";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nix-on-droid = {
       url = "github:nix-community/nix-on-droid/release-24.05";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -1028,6 +1124,10 @@
     };
     rycee-nurpkgs = {
       url = "gitlab:rycee/nur-expressions?dir=pkgs/firefox-addons";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    gnvim = {
+      url = "github:Gako358/neovim";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     emacs-overlay = {

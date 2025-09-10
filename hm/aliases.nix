@@ -3,6 +3,8 @@
   #ls = "ls --color=auto -F";
   ta = "tmux attach -t";
   tad = "tmux attach -d -t";
+  ytd =
+    "yt-dlp --sponsorblock-mark all --merge-output-format mp4 --write-subs --embed-subs --sub-langs en";
   tsd = "_tmux_directory_session";
   tkss = "tmux kill-session -t";
   tskv = "tmux kill-server";

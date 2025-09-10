@@ -3,13 +3,22 @@ let
   name = [ "xameer" "carnotweat" ];
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
   # secretspec = pkgs.callPackage ./pkgs/secretspec.nix { };
-
+  # DIY later
+  # neovimconfig = import ./hm/neovim;
+  # nvim = inputs.nixvim.legacyPackages.x86_64-linux.makeNixvimWithModule {
+  #   inherit pkgs;
+  #   module = neovimconfig;
+  # };
 in
 {
 
   home.username = "xameer";
   home.homeDirectory = "/home/xameer";
-  imports = [ ./hm inputs.sops-nix.homeManagerModules.sops ];
+  imports = [
+    ./hm
+    inputs.sops-nix.homeManagerModules.sops
+    #neovim-flake.nixosModules.hm
+  ];
   home.sessionVariables = rec {
     SHELL = "zsh";
     EDITOR = "${pkgs.emacs-nox}/bin/emacsclient -nw -a \\ \\";
@@ -98,6 +107,13 @@ in
   home.packages = with pkgs; [
     gitflow
     argocd
+    (builtins.getFlake
+      "github:Gako358/neovim").outputs.packages.${builtins.currentSystem}.default
+    # there re cooler bulkier alternatives
+    # exported data, very cool though
+    telegram-desktop
+    nchat
+    keybase-gui
     #gnomeExtensions.appindicator
     asciinema_3
     asciinema-automation
@@ -109,10 +125,8 @@ in
     connect
     isync
     cachix
+    # certs
 
-    jitsi-meet
-    jitsi-videobridge
-    jibri
     jicofo
     zoom-us
     teams-for-linux
@@ -157,6 +171,20 @@ in
     pre-commit
   ];
   manual.manpages.enable = false;
+  #uses electon
+  # programs.element-desktop = {
+  #   enable = true;
+
+  #   profiles = {
+  #     laptop = {
+  #       force_verification = false;
+  #       brand = "Element";
+  #       disable_custom_urls = false;
+  #       integrations_ui_url = "https://scalar.vector.im/";
+  #       integrations_rest_url = "https://scalar.vector.im/api";
+  #     };
+  #   };
+  # };
   programs.lazygit = {
     enable = true;
 
@@ -183,10 +211,19 @@ in
       };
     };
   };
+  services.trayscale = {
+    enable = true;
+    package = pkgs.trayscale;
+    hideWindow = false;
+  };
   # services.nextcloud-client = {
   #   enable = true;
   #   startInBackground = false;
   # };
+  #Keybase
+  services.keybase.enable = true;
+  services.kbfs.enable = true;
+
   services.syncthing.enable = true;
   services.dropbox = { enable = true; };
   # systemd.user.services.dropbox = {
@@ -445,7 +482,7 @@ in
     enable = true;
     goPath = "go";
     #like ${pkgs.go}/bin or GO_HOME as ${pkgs.go}
-    goBin = "go/bin";
+    goBin = "{pkgs.go}/bin/go";
   };
   programs.k9s.enable = true;
   programs.jq = { enable = true; };
