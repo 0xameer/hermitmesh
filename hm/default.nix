@@ -10,6 +10,7 @@
     ./tmux.nix
     ./zsh.nix
     ./fonts.nix
+    ./neovim
     ./eza.nix
     ./fzf.nix
     ./kitty.nix

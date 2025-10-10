@@ -1,13 +1,12 @@
-{ inputs, sops, unstable, lib, config, pkgs, callPackage, ... }:
-
-{
+{ inputs, sops, unstable, lib, config, lix-module, pkgs, callPackage, ... }: {
   imports = [
     # Include the results of the hardware scan.
     # replace with inputs
     (inputs.nixopts-search + "/nix/module.nix")
     ./hardware-configuration.nix
-    ./sys/docker-compose.nix
-    ./sys/postgres.nix
+    # ./sys/docker-compose.nix
+    # ./sys/postgres.nix
+    #./sys/battery.nix
     ./sys/syncthing-ci.nix
     inputs.nixos-hardware.nixosModules.lenovo-thinkpad-p52
     inputs.nixos-hardware.nixosModules.common-gpu-nvidia
@@ -31,6 +30,7 @@
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
+  #nix.package = lib.lowPrio pkgs.lix;
   nix.extraOptions = ''
     keep-outputs = true
     keep-derivations = true
@@ -51,10 +51,12 @@
     substituters = [
       "https://cache.nixos.org https://nixhelm.cachix.org"
       "https://watersucks.cachix.org"
+      "https://cache.lix.systems"
     ];
     trusted-public-keys = [
       "watersucks.cachix.org-1:6gadPC5R8iLWQ3EUtfu3GFrVY7X6I4Fwz/ihW25Jbv8="
       "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nixhelm.cachix.org-1:esqauAsR4opRF0UsGrA6H3gD21OrzMnBBYvJXeddjtY="
+      "cache.lix.systems:aBnZUw8zA7H35Cz2RyKFVs3H4PlGTLawyY5KRbvJR8o="
     ];
     #substituters = [ "https://nix-on-droid.cachix.org" ];
     # trusted-public-keys = [
@@ -115,6 +117,7 @@
   # services.xserver.enable = true;
   services.windscribe.enable = true;
 
+  #security.pki.certificateFiles = [ "/etc/ssl/localcerts/mkcert-rootCA.pem" ];
   security.acme = {
     acceptTerms = true;
     defaults.email = "jasitis@gmail.com";
@@ -305,10 +308,10 @@
     pulse.enable = true;
   };
   users.groups.docker.members = [ "xameer" ];
-  users.groups.podman = {
-    gid = 10;
-    members = [ "xameer" ];
-  };
+  # users.groups.podman = {
+  #   gid = 10;
+  #   members = [ "xameer" ];
+  # };
   # users = {
   #   groups.podman = { gid = 31000; };
   #   users.podman = {
@@ -329,6 +332,11 @@
   # };
   users.defaultUserShell = pkgs.zsh;
   users.users.nginx.extraGroups = [ "acme" ];
+  users.groups.podman = {
+    gid = 972;
+    members = [ "xameer" ];
+  };
+
   users.users.xameer = {
     isNormalUser = true;
     shell = pkgs.zsh;
@@ -367,14 +375,14 @@
   #   AttrKeyboardIntegration=internal
   # '';
   # Exclude Core Apps From Being Installed.
-  #   environment.variables = {
-  #   GTK_IM_MODULE = "ibus";
-  # test
-  #   QT_IM_MODULE = "ibus";
-  #   XMODIFIERS = "@im=ibus";
-  #   LANG = "en_US.UTF-8";
-  #   LC_ALL = "en_US.UTF-8";
-  # };
+  environment.variables = {
+    NIX_SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+    SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+    CURL_CA_BUNDLE = "/etc/ssl/certs/ca-bundle.crt";
+    GIT_SSL_CAINFO = "/etc/ssl/certs/ca-bundle.crt";
+    PKG_CONFIG_PATH = "${pkgs.openssl_3}/lib/pkgconfig";
+
+  };
 
   environment.gnome.excludePackages = (with pkgs; [
     atomix # puzzle game
@@ -433,9 +441,20 @@
   environment.systemPackages = with pkgs;
     [
       (aspellWithDicts (ps: with ps; [ cs en ]))
+      (python3.withPackages
+        (ps: with ps; [ jedi-language-server epc python-lsp-server pybindgen ]))
       unstable.enchant
       nixfmt
       gnomeExtensions.appindicator
+      gnomeExtensions.battery-health-charging
+      toybox
+      curlWithGnuTls
+      mkcert
+
+      #step-ca
+      tlsrpt-reporter
+      openssl_3
+      pkg-config
       sysprof
       fastfetch
       multimarkdown
@@ -551,24 +570,7 @@
       deps = [ ];
     };
   };
-  # port binding
-  # (elemAt config.services.sftpgo.settings.httpd.bindings 0).port
-  #  services.openbao = {
-  #   enable = true;
-  #   settings = {
-  #     ui = true;
-  #     plugin_directory = "/run/openbao/plugins";
-  #     listener.default = {
-  #       type = "tcp";
-  #       tls_acme_email = config.security.acme.defaults.email;
-  #       tls_acme_domains = [ "example.com" ];
-  #       tls_acme_disable_http_challenge = true;
-  #     };
-  #     cluster_addr = "http://127.0.0.1:8201";
-  #     api_addr = "https://example.com";
-  #     storage.raft.path = "/var/lib/openbao";
-  #   };
-  # };
+
   # services.waagent.enable = true;
   # services.waagent.provisioning.enable = true;
   # services.waagent.resourceDisk.format = "ext4";
@@ -609,6 +611,76 @@
     address = "0.0.0.0";
     port = 8081;
   }];
+  services.static-web-server = {
+    enable = true;
+    listen = "[::]:9999";
+    root = "/home/xameer/text/dist";
+    configuration = { general = { directory-listing = true; }; };
+  };
+
+  ### Enable thermald for CPU thermal management
+  services.thermald.enable = true;
+
+  ### Enable TLP for dynamic power management
+  services.tlp = {
+    enable = true;
+    settings = {
+      # Platform power profiles
+      PLATFORM_PROFILE_ON_AC = "performance";
+      PLATFORM_PROFILE_ON_BAT = "balanced";
+
+      # CPU frequency scaling governors
+      CPU_SCALING_GOVERNOR_ON_AC = "performance";
+      CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
+
+      # CPU energy/performance policy
+      CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
+      CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
+
+      # Turbo boost settings
+      CPU_BOOST_ON_AC = 1;
+      CPU_BOOST_ON_BAT = 0;
+
+      # CPU performance percentage limits
+      CPU_MAX_PERF_ON_AC = 100;
+      CPU_MIN_PERF_ON_AC = 0;
+      CPU_MAX_PERF_ON_BAT = 30;
+      CPU_MIN_PERF_ON_BAT = 0;
+
+      # Intel P-state driver operating mode
+      CPU_DRIVER_OPMODE_ON_AC = "active";
+      CPU_DRIVER_OPMODE_ON_BAT = "active";
+
+      # Battery charge thresholds (prevents wear)
+      STOP_CHARGE_THRESH_BAT1 = 80;
+
+      # USB power management \u2014 disable autosuspend globally
+      USB_AUTOSUSPEND = 0;
+      USB_BLACKLIST_WWAN = 1;
+      USB_EXCLUDE_BTUSB = 1;
+      USB_EXCLUDE_PHONE = 1;
+      USB_ALLOWLIST = "46d:c07e"; # Logitech mouse
+
+      # Wi-Fi power saving
+      WIFI_PWR_ON_AC = "off";
+      WIFI_PWR_ON_BAT = "off";
+
+      # Device state restoration
+      RESTORE_DEVICE_STATE_ON_STARTUP = 0;
+    };
+  };
+
+  ### NixOS Power Management global settings
+  powerManagement = {
+    enable = true;
+    cpuFreqGovernor =
+      "schedutil"; # adaptive, best all-round for battery + performance
+    powertop.enable = true; # helps tune extra kernel-level power settings
+  };
+
+  ### Intel GPU tools for monitoring/diagnostics
+  hardware.intel-gpu-tools.enable = true;
+
   services.netdata.enable = true;
   services.netdata.config = {
     global = {
@@ -691,80 +763,11 @@
     pinentry = pkgs.pinentry-gnome3;
     guiSupport = false;
   };
-  ### fix me
-  #services.thermald.enable = true;
-  # services.tlp = {
-  #   settings = {
-  #     CPU_BOOST_ON_AC = 1;
-  #     CPU_BOOST_ON_BAT = 0;
-  #     CPU_SCALING_GOVERNOR_ON_AC = "performance";
-  #     CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
-  #   };
-  # };
-  # services.tlp = {
-  #   #enable = true;
-  #   settings = {
-  #     PLATFORM_PROFILE_ON_AC = "performance";
-  #     PLATFORM_PROFILE_ON_BAT = "balanced";
-  #     CPU_SCALING_GOVERNOR_ON_AC = "performance";
-  #     CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
-  #     CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
-  #     CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
-  #     CPU_BOOST_ON_AC = 1;
-  #     CPU_BOOST_ON_BAT = 0;
-  #     CPU_MAX_PERF_ON_AC = 100;
-  #     CPU_MIN_PERF_ON_AC = 0;
-  #     CPU_MAX_PERF_ON_BAT = 30;
-  #     CPU_MIN_PERF_ON_BAT = 0;
-  #     CPU_DRIVER_OPMODE_ON_AC = "active";
-  #     CPU_DRIVER_OPMODE_ON_BAT = "active";
-  #     STOP_CHARGE_THRESH_BAT1 = 80;
-  #     USB_AUTOSUSPEND = 0;
-  #     USB_BLACKLIST_WWAN = 1;
-  #     WIFI_PWR_ON_AC = "off";
-  #     WIFI_PWR_ON_BAT = "off";
-  #     RESTORE_DEVICE_STATE_ON_STARTUP = 0;
-  #     USB_ALLOWLIST = "46d:c07e"; # Logitech mouse
-  #     USB_EXCLUDE_BTUSB = 1;
-  #     USB_EXCLUDE_PHONE = 1;
-  #     #RUNTIME_PM_BLACKLIST = "46d:c07e";
-  #   };
-
-  # extraConfig = ''
-  #   USB_AUTOSUSPEND=0
-  # '';
-  #  };
-
-  # system.activationScripts.cpu-frequency-set =
-  #   let max-freq = 75; # 100 = the maximum capacity of my CPU
-  #   in lib.mkIf (max-freq != null) {
-  #     text = ''
-  #       max_perf_pct=/sys/devices/system/cpu/intel_pstate/max_perf_pct
-  #       value=${toString max-freq}
-  #       if [[ -f $max_perf_pct ]]; then
-  #         echo $value > $max_perf_pct
-  #       fi
-  #     '';
-  #     deps = [ ];
-  #   };
-
-  #powerManagement.cpuFreqGovernor = "schedutil";
-  ### Intel
-  hardware.intel-gpu-tools.enable = true;
-
-  ### NixOS power management
-  # powerManagement = {
-  #   enable = true;
-  #   #cpufreq.min = 800000;
-  #   #cpufreq.max = 2200000;
-  #   powertop.enable = true;
-  #   #powerUpCommands =
-  #   cpuFreqGovernor = "schedutil"; # power, performance, ondemand
-  # };
 
   hardware.system76.power-daemon.enable = true;
 
-  services.power-profiles-daemon.enable = true; # ppd, not default
+  services.power-profiles-daemon.enable = false; # ppd, not default
+
   # This value determines the NixOS release from which the default
   # settings for stateful data, like file locations and database versions
   # on your system were taken. It‘s perfectly fine and recommended to leave

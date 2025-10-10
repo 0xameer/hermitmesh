@@ -14,7 +14,11 @@
     , nixos-hardware
     , opsops
     , arion
-    , nixvim
+    , mvn2nix
+    , lix-module
+    , nvf
+    , lix
+    , rust-overlay
     , hercules-ci-agent
     , windscribe-bin
     , impermanence
@@ -39,10 +43,6 @@
       inherit (nixpkgs.lib) genAttrs replaceStrings;
       inherit (nixpkgs.lib.filesystem)
         packagesFromDirectoryRecursive listFilesRecursive;
-      # forAllSystems = function:
-      #   genAttrs [ "x86_64-linux" ]
-      #     (system: function nixpkgs.legacyPackages.${system});
-      # replace import nixpkgs with cached nixpkgs ie legacy
 
       forAllSystems = nixpkgs.lib.genAttrs nixpkgs.lib.platforms.unix;
       configArgs = {
@@ -63,21 +63,18 @@
         #(import ./postgrest.nix)
         #(prev: final: { local = import ./pkgs { inherit pkgs; }; })
         devenv.overlays.default
+        lix-module.overlays.default
+        # a maven package overlay
+        # mvn2nix.overlay
+        lix-module.overlays.lixFromNixpkgs
+        # (import ./overlay.nix)
         emacs-overlay.overlays.default
         (final: prev: { inherit (nur.repos) instantos; })
         nur.overlays.default
         nixgl.overlay
+        rust-overlay.overlays.default
       ];
 
-      # (pkgs.python3Packages.buildPythonPackage rec {
-      #   name = "package2";
-      #   src = pkgs.fetchFromGitHub {
-      #     owner = "owner2";
-      #     repo = "repo2";
-      #     rev = "commit-or-tag";
-      #     sha256 = "hash";
-      #   };
-      # });
       ddn = ddnPkg.packages.${system}.default;
       nixpkgs_2305 = import
         (fetchTarball
@@ -416,11 +413,14 @@
         thinkpad = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = {
-            inherit inputs system unstable rycee-nurpkgs nix2container;
+            inherit inputs system unstable rycee-nurpkgs nix2container
+              lix-module;
           };
           modules = [
             nixos-hardware.nixosModules.lenovo-thinkpad-p52
             sops-nix.nixosModules.sops
+            lix-module.nixosModules.default
+            #lix-module.overlays.lixFromNixpkgs
             ./configuration.nix
             init-freedom.nixosModules.s6-init
             (import ./overlays)
@@ -438,13 +438,14 @@
             {
               home-manager.useGlobalPkgs = true;
               home-manager.useUserPackages = true;
+
               home-manager.sharedModules = [
                 sops-nix.homeManagerModules.sops
-                inputs.nixvim.homeModules.nixvim
+                nvf.homeManagerModules.default
               ];
               home-manager.extraSpecialArgs = {
                 flake-inputs = inputs // { inherit nixpkgsFor; };
-                inherit inputs rycee-nurpkgs system unstable nixgl;
+                inherit inputs rycee-nurpkgs system unstable nixgl nvf;
               };
               home-manager.backupFileExtension = "hm-backup";
 
@@ -484,11 +485,38 @@
 
       devShells = forAllSystems (system:
         let
+
+          rustProfile = pkgs.rust-bin.selectLatestNightlyWith (toolchain:
+            toolchain.default.override {
+              extensions = [
+                "rust-src"
+                "rust-analyzer"
+                "rustc"
+                "cargo"
+                "clippy"
+                "rustfmt"
+                "llvm-tools-preview"
+              ];
+              targets = [ "wasm32-unknown-unknown" ];
+            });
+
           pkgs = nixpkgsFor.${system};
           neededPkgs = with pkgs; [
             zsh
+            zlib
+            rustc
+            openssl
+            pkg-config
+
+            python312Full
+            pkgs.openssl.dev
+            u-config
+            rust-bindgen
+            rust-cbindgen
+            wasm-bindgen-cli_0_2_100
             bashInteractive
             dbus
+            #cargo-web
             cargo-dist
             cargo-tarpaulin
             # why just one?
@@ -497,19 +525,6 @@
 
         in
         {
-          #   ci = pkgs.mkShell {
-          #   ENVIRONMENT = "prod";
-          #   OUT_URL = "https://schonfinkel.github.io/";
-          #   IS_CI = "1";
-          #   DOTNET_ROOT = "${dotnet}";
-          #   DOTNET_CLI_TELEMETRY_OPTOUT = "1";
-          #   LANG = "en_US.UTF-8";
-          #   buildInputs = [
-          #     dotnet
-          #     customEmacs
-          #     texenv
-          #   ] ++ tooling;
-          # };
 
           # build OS shell, nocc no nixpkgs used here
           dot = pkgs.mkShellNoCC {
@@ -543,36 +558,7 @@
 
             ];
           };
-          ciShell = devenv.lib.mkShell {
-            inherit inputs pkgs;
-            modules = [
-              ({ pkgs, lib, ... }: {
-                # packages = [
-                #   dotnet
-                #   texenv
-                # ] ++ tooling;
 
-                # env = {
-                #   ENVIRONMENT = "dev";
-                #   DOTNET_ROOT = "${dotnet}";
-                #   DOTNET_CLI_TELEMETRY_OPTOUT = "1";
-                #   LANG = "en_US.UTF-8";
-                #   PLANTUML_PATH = "${pkgs.plantuml}";
-                # };
-
-                scripts = {
-                  build.exec = "just build";
-                  graph.exec = "just graph";
-                  clean.exec = "just clean";
-                  publish.exec = "just publish";
-                };
-
-                enterShell = ''
-                  echo "Starting environment..."
-                '';
-              })
-            ];
-          };
           scShell = devenv.lib.mkshell {
             inherit inputs pkgs;
             #venvDir = "./.venv";
@@ -603,6 +589,7 @@
             modules = [{
 
               dotenv = { disableHint = true; };
+              languages.dart.enable = false;
               languages.python = {
                 enable = true;
                 #              venv.enable = true;
@@ -621,44 +608,7 @@
               #env.DATABASE_URL = config.secretspec.secrets.DATABASE_URL;
 
               packages = with pkgs;
-                let
-                  eaf-install = pkgs.writeShellScriptBin "my-python-script" ''
-                    export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
-                    exec ${pkgs.python3}/bin/python3 /home/xameer/clone/dot/emacs.d/scripts/eaf-intsall.py "$@"
-                  '';
-                  my-python-packages = (python3.withPackages (ps:
-                    with ps; [
-                      # for runtime
-                      # epc
-                      #python-lsp-server
-                      #jedi-language-server
-                      #for webkit
-                      korvus
-                      psycopg
-                      psycopg-pool
-                      langchain
-                      pgcat
-                      postgresml-django
-                      pandas
-                      requests
-                      sexpdata
-                      tld
-                      pyqt6
-                      #pyqt5-webkit
-                      pyqt6-sip
-                      pyqt6-webengine
-                      epc
-                      lxml # for eaf
-                      qrcode # eaf-file-browser
-                      pysocks # eaf-browser
-                      pymupdf # eaf-pdf-viewer
-                      pypinyin # eaf-file-manager
-                      psutil # eaf-system-monitor
-                      retry # eaf-markdown-previewer
-                      markdown
-                    ]));
 
-                in
                 [
 
                   #test  python.pkgs.venvShellHook
@@ -684,79 +634,79 @@
                   #databricks-cli
                   #dbx
                   azure-cli-extensions.databricks
-                  (python3.withPackages (ps:
-                    with ps; [
-                      jedi-language-server
-                      jedit
-                      epc
-                      python-lsp-server
-                      eaf-install
-                      my-python-packages
-                      python-lsp-server
-                      # databricks azure/aws
-                      docstring-to-markdown
-                      azure-storage-blob
-                      azure-identity
-                      databricks-sql-connector
-                      databricks-cli
-                      papermill
-                      #comment-parser
-                      # pysail
-                      #unfree
-                      #databricks-connect
-                      # airflow
+                  # (python3.withPackages (ps:
+                  #   with ps; [
+                  #     #jedi-language-server
+                  #     #jedit
+                  #     #epc
+                  #     #python-lsp-server
+                  #     eaf-install
+                  #     my-python-packages
+                  #     #python-lsp-server
+                  #     # databricks azure/aws
+                  #     docstring-to-markdown
+                  #     azure-storage-blob
+                  #     azure-identity
+                  #     databricks-sql-connector
+                  #     databricks-cli
+                  #     papermill
+                  #     #comment-parser
+                  #     # pysail
+                  #     #unfree
+                  #     #databricks-connect
+                  #     # airflow
 
-                      wheel # for building pip packages
-                      jupyter
-                      jupyterlab
-                      boto3
-                      mrjob
-                      requests
-                      llm
-                      py4j
-                      #deltaspark
-                      spark
-                      findspark
-                      netdata-pandas
-                      deltalake
-                      duckdb
-                      awswrangler
-                      pandas
-                      gdown
-                      dask
-                      streamlit
-                      #llm-ls
-                      #jupyterlab-widgets
-                      #widgetsnbextension
-                      ipykernel
-                      pipx
-                      streamlit
-                      ibis
-                      torch
-                      matplotlib
-                      seaborn
-                      #ibis-framework
-                      #(nixpkgs_2305.python310.withPackages (ps: [ ps.torch ]))
-                      #vllm
-                      deltalake
-                      pylint
-                      pyspark
-                      snowflake-connector-python
-                      #TODO
-                      # (ps.buildPythonPackage rec {
-                      #   pname = "delta-spark";
-                      #   version = "YOUR_DESIRED_VERSION";
-                      #   src = pkgs.fetchPypi {
-                      #     inherit pname version;
-                      #     sha256 = "REPLACE_WITH_UPSTREAM_SHA256";
+                  #     wheel # for building pip packages
+                  #     jupyter
+                  #     jupyterlab
+                  #     boto3
+                  #     mrjob
+                  #     requests
+                  #     llm
+                  #     py4j
+                  #     #deltaspark
+                  #     spark
+                  #     findspark
+                  #     netdata-pandas
+                  #     #deltalake
+                  #     duckdb
+                  #     awswrangler
+                  #     pandas
+                  #     gdown
+                  #     dask
+                  #     streamlit
+                  #     #llm-ls
+                  #     #jupyterlab-widgets
+                  #     #widgetsnbextension
+                  #     ipykernel
+                  #     pipx
+                  #     streamlit
+                  #     ibis
+                  #     torch
+                  #     matplotlib
+                  #     seaborn
+                  #     #ibis-framework
+                  #     #(nixpkgs_2305.python310.withPackages (ps: [ ps.torch ]))
+                  #     #vllm
+                  #     #deltalake
+                  #     pylint
+                  #     pyspark
+                  #     snowflake-connector-python
+                  #     #TODO
+                  #     # (ps.buildPythonPackage rec {
+                  #     #   pname = "delta-spark";
+                  #     #   version = "YOUR_DESIRED_VERSION";
+                  #     #   src = pkgs.fetchPypi {
+                  #     #     inherit pname version;
+                  #     #     sha256 = "REPLACE_WITH_UPSTREAM_SHA256";
 
-                      #   };
-                      #   propagatedBuildInputs = [ ps.pyspark ];
-                      #   doCheck = false;
-                      # })
-                    ]
+                  #     #   };
+                  #     #   propagatedBuildInputs = [ ps.pyspark ];
+                  #     #   doCheck = false;
+                  #     # })
+                  #   ]
 
-                  ))
+                  # ))
                 ];
               # pre-commit
               pre-commit.hooks = {
@@ -799,63 +749,12 @@
 
             }];
           };
-          jsShell = devenv.lib.mkShell {
-            inherit inputs pkgs;
-            modules = [
-              ({ pkgs, ... }: {
-                languages.ruby.enable = true;
-                languages.javascript = {
-                  package = pkgs.nodejs_20;
-                  enable = true;
-                  npm.install.enable = true;
-                  corepack.enable = true;
-                };
-
-                packages = with pkgs; [
-                  actionlint
-                  alejandra
-                  hugo
-                  sass
-                  sassc
-                  imagemagick_light
-                  trimage
-                  #mkdocs
-                  #reveal-md
-                  #dart-saas
-                  html-proofer
-                  (ruby.withPackages (p: with p; [ listen sass sassc ]))
-                  #awscli2
-                ];
-                # configure process, services and scripts from yblog/tools
-                pre-commit = {
-                  hooks = {
-                    actionlint.enable = true;
-                    alejandra.enable = true;
-                    eslint.enable = true;
-                    markdownlint = {
-                      enable = true;
-                      excludes = [ "node_modules" ];
-                    };
-                    prettier = {
-                      enable = true;
-                      excludes = [ "flake.lock" ];
-                    };
-                  };
-
-                  settings.markdownlint.config = { MD013.code_blocks = false; };
-                };
-
-                enterShell = ''
-                  export PATH="${pkgs.rubyPackages_3_4.sassc}/bin/sassc:${pkgs.rubyPackages_3_4.sass}/bin/sass:$PATH"
-                '';
-              })
-            ];
-          };
 
           hsShell = devenv.lib.mkShell {
             inherit inputs pkgs;
 
             modules = [{
+
               languages.haskell = {
                 enable = true;
                 package =
@@ -872,6 +771,39 @@
                   #A Haskell backend kernel for the Jupyter project
                   haskell-language-server
                   ihaskell
+                  # spark data
+                  #krapsh
+                  #sparkle
+                  # end of spark data
+                  hakyll-convert
+                  Cabal-hooks
+                  zlib
+                  #Hastodon
+                  #borsh
+                  #circleci-cli
+                  #cabal-toolkit
+                  autoexporter
+                  Frames
+                  dataframe
+                  #analyze
+                  cpython
+                  #llvm-codegen
+                  # Agda
+                  # agda2hs
+                  # agda2lagda
+                  # hsc2hs
+                  # make more shells with less pkgs
+                  #HaPy
+                  #pyffi
+                  #hruby
+                  #hubris
+                  #agda-snippets
+                  #agda-snippets-hakyll
+                  #agda-language-server
+                  #blagda
+                  #PandocAgda
+                  #hakyll-agda
+
                   # jailbreak
                   #langchain-hs
                   #static-ls
@@ -884,13 +816,14 @@
                   hasktags
                   #pandoc-types
                   pandoc-cli
-                  hspec-expectations
-                  hspec-formatter-github
-                  hspec-need-env
+                  #hspec-expectations
+                  #hspec-formatter-github
+                  #hspec-need-env
                   #hspeck-setup
                   #hspeck-golden
                   # also available in nixpkgs
 
+                  jailbreak-cabal
                   unstable.cabal-install
                   cabal2nix
                   hoogle
@@ -902,11 +835,12 @@
                   #turtle
                   #project modules
                   #base
-                  extensions
-                  random
-                  tasty-bench
-                  tasty-discover
-                  tasty
+                  # no cabal deps here let em be in cabal files
+                  # extensions
+                  # random
+                  # tasty-bench
+                  # tasty-discover
+                  # tasty
                   hspec
                   #stackage-cli
                   #hackage modules need be loeaded
@@ -914,6 +848,11 @@
                   #liquidhaskell-cabal
                 ] ++ [
                   pkgs.zlib
+                  pkgs.agda
+                  #pkgs.ruby
+                  pkgs.agdaPackages.generics
+                  pkgs.agdaPackages.standard-library
+                  pkgs.agdaPackages.agda-prelude
                   pkgs.binutils
                   pkgs.gmp
                   pkgs.ncurses
@@ -921,7 +860,7 @@
                   pkgs.ghciwatch
                   pkgs.libz
                   pkgs.ghcid
-                  pkgs.hugo
+
                 ];
               #inputsFrom = builtins.attrValues self.packages.${system};
               #git-hooks.hooks.fourmolu.settings.defaultExtensions = [ "lhs" "hs" ];
@@ -932,9 +871,10 @@
                 };
               };
               # loading of direnv doesn't complete with this
+              # for  cabal install --enable-profiling
               enterShell = ''
                 export STACK_HOME=${pkgs.stack}/bin/stack
-                export PKG_CONFIG_PATH="${pkgs.zlib}/lib/pkgconfig:${pkgs.gmp}/lib/pkgconfig:${pkgs.ncurses}/lib/pkgconfig";
+                export PKG_CONFIG_PATH="${pkgs.zlib}/lib/pkgconfig:"${pkgs.haskellPackages.zlib}/lib/pkgconfig":${pkgs.gmp}/lib/pkgconfig:${pkgs.ncurses}/lib/pkgconfig";
                 export C_INCLUDE_PATH="${pkgs.zlib}/include:${pkgs.gmp}/include:${pkgs.ncurses}/include";
                 export  LIBRARY_PATH="${pkgs.zlib}/lib:${pkgs.gmp}/lib:${pkgs.ncurses}/lib:${pkgs.libz}/lib:$LIBRARY_PATH";
 
@@ -954,7 +894,10 @@
             }];
           };
           # monitor infra
-
+          rktShell = devenv.lib.mkShell {
+            inherit inputs pkgs;
+            modules = [{ languages.racket.enable = true; }];
+          };
           # programming envs for emacs
           # devenv hooks for emacs
           rsShell = devenv.lib.mkShell {
@@ -963,20 +906,23 @@
             modules = [{
               languages.rust = {
                 enable = true;
+                rustflags = "-Z macro-backtrace";
+                #mold.enable = true;
                 channel = "nightly";
                 # "'cfg(target_os = " hermit ")' hermit"
-                targets = [ "x86_64-unknown-linux-gnu" ];
-                components =
-                  [ "rustc" "cargo" "clippy" "rustfmt" "rust-analyzer" ];
-                mold.enable = true;
+                targets =
+                  [ "x86_64-unknown-linux-gnu" "wasm32-unknown-unknown" ];
+                components = [
+                  "rustc"
+                  "cargo"
+                  "clippy"
+                  "rustfmt"
+                  "rust-analyzer"
+                  "llvm-tools-preview"
+                ];
+                #mold.enable = false;
                 toolchain = { };
               };
-
-              env = { };
-              #
-              # packages = {
-              #   licensei = pkgs.buildGoModule rec {
-              #     pname = "licensei";
 
               difftastic.enable = true;
               #devcontainer.enable = true;
@@ -1006,35 +952,82 @@
               '';
 
               processes = { backend.exec = "cargo watch -x run"; };
-              # services.postgres = {
-              #   enable = true;
-              #   package = pkgs.postgresql_15;
-              #   initialDatabases = [{ name = "rentirement"; }];
-              #   extensions = extensions: [ ];
-              # };
-              env.NIX_LD = pkgs.lib.fileContents
-                "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
 
-              packages = with pkgs; [ dbus cargo zsh zlib rust-script ];
+              packages = with pkgs; [
+                dbus
+                cargo
+                cargo-c
+                crates-tui
+                cargo-expand
+                #chit
+                cargo-nextest
+                cargo-llvm-cov
+                cargo-dephell
+                #rhack
+                graphviz
+                zsh
+                just
+                zlib
+                python312Full
+                pkg-config
+                openssl.dev
+                #xonsh
+                micromamba
+                # for wrappyn python
+                maturin
+                python312Packages.conda
+                # for testing rust gen python
+                python312Packages.pytest
+                cargo-llvm-cov
+                #python312Packages.conda-inject
+                #python312Packages.libmambapy
+                #python312Packages.conda-libmamba-solver
+                capnproto-rust
+                flutter_rust_bridge_codegen
+                rust-cbindgen
+                rust-bindgen
+                rustup
+                rust-script
+                wasm-pack
+                llvmPackages.bintools-unwrapped
+
+              ];
               env.NIX_LD_LIBRARY_PATH =
                 "${pkgs.lib.makeLibraryPath neededPkgs}";
-              enterShell = ''
-                shellhook = "
-                                     RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
-                                     RUST_BACKTRACE=full;
-                                     exec zsh
-                                     export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${
-                                       pkgs.lib.makeLibraryPath [
-                                         #alsaLib
-                                       ]
-                                     }"
-                                      LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
+              enterShell =
+                " export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=${pkgs.llvmPackages.clangUseLLVM}/bin/clang";
 
-                                      ";
-              '';
               #enterTest = "";
             }];
           };
+          wasmShell = pkgs.mkShell.override
+            {
+              #getting compiler with c codegen support see also for ghcjs
+              # pkgsCross.ghcjs.stdenv.targetPlatform
+              # or simply haskell.compiler.ghcjs
+              stdenv = pkgs.stdenvAdapters.useMoldLinker pkgs.clangStdenv;
+            }
+            {
+              packages = with pkgs;
+                [
+                  bashInteractive
+                  zsh
+                  hut
+                  zlib
+                  cargo-c
+                  rust-cbindgen
+                  wasm-pack
+                  llvmPackages.bintools-unwrapped
+                  #llvmPkgs.lldClang.bintools
+
+                ] ++ [ rustProfile ];
+              LD_LIBRARY_PATH = "$LD_LIBRARY_PATH:${
+                builtins.toString (pkgs.lib.makeLibraryPath neededPkgs)
+              }";
+              RUSTC_LINKER = "${pkgs.llvmPackages.clangUseLLVM}/bin/clang";
+              RUSTFLAGS = "-C linker=wasm-ld";
+            };
+          # hooks re configured to work with emacs only not in term
           default = devenv.lib.mkShell {
             inherit inputs pkgs;
             #
@@ -1046,11 +1039,6 @@
                   nixpkgs-fmt.enable = true;
                   yamllint.enable = true;
                 };
-
-                # https://github.com/NixOS/nix/issues/6677
-                # enterShell = ''
-                #   export PS1='\n\[\033[1;32m\][nix-shell:\w]\$\[\033[0m\] '
-                # '';
 
                 packages = with pkgs; [ zsh ];
               })
@@ -1068,18 +1056,31 @@
       url = "github:Nixos/nixos-hardware/master";
       #inputs.nixpkgs.follows = "nixos";
     };
+    # {lix-module}: partial nix exression
+    lix-module = {
+      url =
+        "https://git.lix.systems/lix-project/nixos-module/archive/main.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.lix.follows = "lix";
+    };
+    lix = {
+      url = "https://git.lix.systems/lix-project/lix/archive/main.tar.gz";
+      flake = false;
+    };
+
     hercules-ci-agent.url = "github:hercules-ci/hercules-ci-agent/master";
     arion.url = "github:hercules-ci/arion";
     opsops = { url = "github:vst/opsops"; };
     #k3s
-
+    mvn2nix.url = "github:fzakaria/mvn2nix";
     nixidy = {
       url = "github:arnarg/nixidy";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixvim = {
-      url = "github:nix-community/nixvim";
+    rust-overlay.url = "github:oxalica/rust-overlay";
+    nvf = {
+      url = "github:NotAShelf/nvf";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -1126,10 +1127,10 @@
       url = "gitlab:rycee/nur-expressions?dir=pkgs/firefox-addons";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    gnvim = {
-      url = "github:Gako358/neovim";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # gnvim = {
+    #   url = "github:Gako358/neovim";
+    #   inputs.nixpkgs.follows = "nixpkgs";
+    # };
     emacs-overlay = {
       url = "github:nix-community/emacs-overlay";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -1,7 +1,7 @@
 # #########
 #test
 ##########
-{ config, lib, pkgs, ... }: {
+{ config, lib, pkgs }: {
   services.postgresql = {
     enable = true;
     #extensions = (p: [ p.pgvector p.lantern p.pg_graphql ]);

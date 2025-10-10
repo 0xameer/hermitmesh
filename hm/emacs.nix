@@ -19,8 +19,11 @@ let
             (add-to-list 'exec-path "${pkgs.jdk23_headless}/bin")
             (add-to-list 'exec-path "${pkgs.stack}/bin")
             (add-to-list 'exec-path "${pkgs.ormolu}/bin")
-             (add-to-list 'exec-path "${pkgs.pkg-config}/bin")
-              (add-to-list 'exec-path "${pkgs.zlib}/bin")
+            (add-to-list 'exec-path "${pkgs.pkg-config}/bin")
+            (add-to-list 'exec-path "${pkgs.zlib}/bin")
+            (add-to-list 'exec-path "${pkgs.graphviz}/bin")
+            (add-to-list 'exec-path "${pkgs.rustfmt}/bin")
+             (add-to-list 'exec-path "${pkgs.rustc}/bin")
             (add-to-list 'exec-path "${unstable.haskell.compiler.ghc984}/bin")
             (add-to-list 'exec-path "${pkgs.haskellPackages.haskell-language-server}/bin")
             (add-to-list 'exec-path "${pkgs.haskellPackages.pandoc-cli}/bin")
@@ -29,6 +32,7 @@ let
             (add-to-list 'exec-path "${pkgs.python312Packages.jedi-language-server}/bin")
             (add-to-list 'exec-path "${pkgs.python312Packages.jedi}/bin")
             (add-to-list 'exec-path "${pkgs.python312Packages.epc}/bin")
+            (add-to-list 'exec-path "${pkgs.python312Packages.pybindgen}/bin")
             (add-to-list 'exec-path "${pkgs.python312Packages.python-lsp-server}/bin")
             (add-to-list 'exec-path "${pkgs.nixfmt}/bin")
             (add-to-list 'exec-path "${pkgs.nixpkgs-fmt}/bin")
@@ -40,7 +44,7 @@ let
             (add-to-list 'exec-path "${pkgs.wl-clipboard-x11}/bin")
             (add-to-list 'exec-path "${pkgs.universal-ctags}/bin")
             (add-to-list 'exec-path "${pkgs.global}/bin")
-            (add-to-list 'exec-path "${pkgs.hugo}/bin")
+
             (add-to-list 'exec-path "${pkgs.gh}/bin")
             (add-to-list 'exec-path "${pkgs.jupyter}/bin")
           '';
@@ -59,13 +63,19 @@ let
     epkgs:
     (with epkgs.melpaPackages; [
       pdf-tools
+      #aggressive-indent-mode
+      company-org-block
+      dart-server
+      circleci-api
       lsp-metals
+      racket-mode
+      micromamba
+      flymake-racket
       lua-mode
       window-purpose
       aio
       telega
       meow-tree-sitter
-      async
       aria2
       torrent-mode
 
@@ -102,7 +112,7 @@ let
       flycheck-haskell
       #shm
       pcre2el
-      async
+
       dash
       hl-todo
       flycheck-hl-todo
@@ -115,7 +125,7 @@ let
       company-quickhelp
       # namespaces
       company-ngram
-      #flycheck-languagetool
+      flycheck-languagetool
       writegood-mode
       tempel-collection
       #ox-mdx-deck
@@ -124,7 +134,7 @@ let
       yankpad
       mastodon
       lsp-ltex
-      #languagetool
+      languagetool
       flycheck-vale
       emojify
       yasnippet-snippets
@@ -167,11 +177,12 @@ let
       git-auto-commit-mode
       #smtpmail-multi
       ac-haskell-process
-      #workgroups2
+      #Performance
       async
+      async-backup
       dired-rsync
       dired-rsync-transient
-      async-backup
+
       general
       android-env
       eshell-vterm
@@ -233,7 +244,19 @@ let
 
     ]) ++ (with pkgs.emacsPackages; [
       lsp-jedi
+      dart-mode
+      font-utils
+      ucs-utils
+      list-utils
+      unicode-fonts
+      ob-dart
+      auto-correct
+      oer-reveal
       ormolu
+      agda2-mode
+      agda-editor-tactics
+      flymake-python-pyflakes
+      dr-racket-like-unicode
       ob-rust
       ob-nix
       with-editor
@@ -289,28 +312,6 @@ let
         };
       })
       # Trivial builds
-      # (epkgs.trivialBuild {
-      #   pname = "rustowl";
-      #   version = "v0.2.2";
-      #   packageRequires = with pkgs; [ cargo rustfmt ];
-      #   src = pkgs.fetchFromGitHub {
-      #     owner = "cordx56";
-      #     repo = "rustowl";
-      #     rev = "99bff662d029f41325d72cb43646bb888ca4015c";
-      #     sha256 = "ZAqAGOJReATymm2aL0XbXJG+PVhmhliIupEE3/4aGZw=";
-      #   };
-      # })
-      (epkgs.trivialBuild {
-        pname = "blog";
-        version = "";
-        packageRequires = [ epkgs.ox-hugo ];
-        src = pkgs.fetchFromGitLab {
-          owner = "andreyorst";
-          repo = "blog.el";
-          rev = "98a530b2d0de4369dce8f3ee5c36ced2477cdd65";
-          sha256 = "sha256-f9TaO52fRx5j8nEyMmUgYWK4p9cBeh0pEsAlW1tRUcI=";
-        };
-      })
 
       (epkgs.trivialBuild {
         pname = "hledger-mode";
@@ -373,7 +374,6 @@ let
       #pkgs.
       pkgs.rdrview
       pkgs.rss-bridge
-      pkgs.hugo
       custom-runtime-env
       pkgs.hledger
       pkgs.dtach
@@ -412,12 +412,14 @@ in
     [
       jupyter
       gh
+      pyright
       pylint
+
       yamlfmt
       yamllint
       gnumake # texlive.combine
       # { inherit (texlive) scheme-context; }
-      #rust-analyzer
+      rust-analyzer
       dtach
       nixpkgs-fmt
       markdownlint-cli2
@@ -427,8 +429,8 @@ in
       marksman
       harper
       ripgrep
-    ];
 
+    ];
   services.emacs = {
     enable = true;
     package =

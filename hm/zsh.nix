@@ -8,7 +8,13 @@
     # sessionVariables = {
     #   SSH_AUTH_SOCK = "$(gpgconf --list-dirs agent-ssh-socket)";
     # };
-    sessionVariables = { EDITOR = "emacs"; };
+    sessionVariables = {
+      EDITOR = "emacs";
+      # SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+      # CURL_CA_BUNDLE = "/etc/ssl/certs/ca-bundle.crt";
+      # GIT_SSL_CAINFO = "/etc/ssl/certs/ca-bundle.crt";
+      # NIX_SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+    };
     enableAutosuggestions = true;
     enableCompletion = true;
     #enableGlobalCompInit = false;
@@ -33,6 +39,20 @@
     #fix me
     #                 eval "$(${pkgs.keychain}/bin/keychain --eval --quiet --noask --systemd ssh id_ed25519)"
     # warn no my- pattern here
+    initContent = ''
+      # >>> mamba initialize >>>
+      # !! Contents within this block are managed by 'mamba init' !!
+      export MAMBA_EXE='/nix/store/2ah0q17aw06rd8qddv4ismvgvq9hhk7w-micromamba-1.5.8/bin/micromamba';
+      export MAMBA_ROOT_PREFIX='/home/xameer/micromamba';
+      __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --root-prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
+      if [ $? -eq 0 ]; then
+          eval "$__mamba_setup"
+      else
+          alias micromamba="$MAMBA_EXE"  # Fallback on help from mamba activate
+      fi
+      unset __mamba_setup
+      # <<< mamba initialize <<<
+    '';
     shellAliases = {
       glog = ''
         git log --date-order --pretty="format:%C(yellow)%h%Cblue%d%Creset %s %C(white) %an, %ar%Creset" '';
@@ -49,6 +69,7 @@
     '';
     # envExtra = "\n";
     initExtra = ''
+
        ## Prompt stuff emacsclient shouldn't be used on a remote connection
        if [ "$SSH_CONNECTION" ]; then
        PROMPT='%F{%(!.red.green)}%n%f@%F{yellow}%m%f:%B%F{blue}%~%b%f> '

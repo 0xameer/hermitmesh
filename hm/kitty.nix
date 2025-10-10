@@ -12,7 +12,7 @@
     enable = true;
     package = config.lib.nixGL.wrap pkgs.kitty;
     shellIntegration.enableZshIntegration = true;
-    theme = "Solarized Dark";
+    theme = "Gruvbox Material Dark Hard";
     settings = {
       enable_audio_bell = false;
       hide_window_decorations = false;

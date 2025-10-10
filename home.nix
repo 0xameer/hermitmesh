@@ -67,7 +67,9 @@ in
   dconf = {
     enable = true;
     settings = {
+      "org/gnome/desktop/interface" = { show-battery-percentage = true; };
       "org/gnome/shell" = {
+
         #disable-user-extensions = false;
         disabled-extensions = [
           #
@@ -107,10 +109,13 @@ in
   home.packages = with pkgs; [
     gitflow
     argocd
-    (builtins.getFlake
-      "github:Gako358/neovim").outputs.packages.${builtins.currentSystem}.default
+    #python313Full
+    xcftools
+    gimp3-with-plugins
+    (builtins.getFlake "github:yvan-sraka/cargo-cabal").defaultPackage.${system}
     # there re cooler bulkier alternatives
     # exported data, very cool though
+
     telegram-desktop
     nchat
     keybase-gui
@@ -171,6 +176,18 @@ in
     pre-commit
   ];
   manual.manpages.enable = false;
+  programs.lsd = {
+    enable = true;
+    settings = {
+      date = "relative";
+      ignore-globs = [ ".git" ];
+    };
+    enableZshIntegration = true;
+  };
+  # services.dropbox = {
+  #   enable = true;
+  #   path = "${config.home.homeDirectory}/text/archive";
+  # };
   #uses electon
   # programs.element-desktop = {
   #   enable = true;
@@ -178,10 +195,10 @@ in
   #   profiles = {
   #     laptop = {
   #       force_verification = false;
-  #       brand = "Element";
+  #       brand = " Element ";
   #       disable_custom_urls = false;
-  #       integrations_ui_url = "https://scalar.vector.im/";
-  #       integrations_rest_url = "https://scalar.vector.im/api";
+  #       integrations_ui_url = " https://scalar.vector.im/ ";
+  #       integrations_rest_url = " https://scalar.vector.im/api ";
   #     };
   #   };
   # };
@@ -191,7 +208,7 @@ in
     settings = {
       git = {
         paging = {
-          colorArg = "always";
+          colorArg = "\n      always ";
           useConfig = true;
         };
       };
@@ -200,16 +217,15 @@ in
 
   programs.ssh = {
     enable = true;
-    matchBlocks = {
-      "*" = {
-        extraOptions = {
-          # ?
-          #AddKeysToAgent = "yes";
-          #UseKeychain = "yes";
-          IdentitiesOnly = "yes";
-        };
-      };
-    };
+    controlMaster = "auto";
+    #key host multiplexing with hashknownhosts
+    #     Whether the connection to the authentication agent (if any
+    # will be forwarded to the remote machine.
+    forwardAgent = false;
+    extraConfig = ''
+      IdentitiesOnly yes
+    '';
+
   };
   services.trayscale = {
     enable = true;
@@ -221,25 +237,18 @@ in
   #   startInBackground = false;
   # };
   #Keybase
-  services.keybase.enable = true;
-  services.kbfs.enable = true;
+  # services.keybase.enable = true;
+  # services.kbfs.enable = true;
 
   services.syncthing.enable = true;
-  services.dropbox = { enable = true; };
   # systemd.user.services.dropbox = {
-  #   Unit = { Description = "Dropbox service"; };
+  #   #Unit = { Description = "Dropbox service"; };
   #   Install = { WantedBy = [ "default.target" ]; };
   #   Service = {
-  #     ExecStart = lib.mkForce "${pkgs.dropbox}/bin/dropbox";
+  #     #ExecStart = "${pkgs.dropbox}/bin/dropbox";
   #     Restart = "on-failure";
   #   };
   # };
-  # services.gnome-keyring =
-  #   {
-  #     enable = true;
-  #     components = [ ssh ];
-  #   };
-
   programs.starship = {
     enable = true;
     # custom settings
@@ -250,6 +259,18 @@ in
       line_break.disabled = true;
     };
   };
+  programs.pgcli = {
+    enable = true;
+    settings = {
+
+      main = {
+        smart_completion = true;
+        vi = true;
+      };
+
+      "named queries".simple = "select * from abc where a is not Null";
+    };
+  };
   systemd.user.services.clipboard-manager = {
     Unit = {
       Description = "Clipboard manager";
@@ -258,7 +279,7 @@ in
     };
     Service = {
       ExecStart =
-        "${pkgs.wl-clipboard}/bin/wl-paste -t text --watch clipman store --no-persist --max-items=200 --histpath=~/.local/share/clipman-primary.json";
+        "${pkgs.wl-clipboard}/bin/wl-paste -t text --watch clipman store --no-persist --max-items = 200 - -histpath=~/.local/share/clipman-primary.json";
       Restart = "on-failure";
       RestartSec = 5;
     };
@@ -511,10 +532,17 @@ in
     };
     nix-direnv.enable = true;
   };
-
+  programs.zoxide = {
+    enable = true;
+    enableZshIntegration = true;
+  };
   programs.bash = {
     enable = true;
-    enableCompletion = true;
+    enableCompletion = false;
+    #package = [ pkgs.bashInteractive ];
+    initExtra = lib.mkOrder 2000 ''
+      eval "$(${lib.getExe pkgs.zoxide} init bash)"
+    '';
     bashrcExtra = ''
       export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$HOME/.cargo/bin"
         # Create ssh sockets directory with the following code:
@@ -522,11 +550,16 @@ in
           mkdir -p /tmp/ssh-sockets
           chmod 700 /tmp/ssh-sockets
         fi
+        export MAMBA_EXE='/nix/store/2ah0q17aw06rd8qddv4ismvgvq9hhk7w-micromamba-1.5.8/bin/micromamba';
+        export MAMBA_ROOT_PREFIX='/home/xameer/micromamba';
+        __mamba_setup="$("$MAMBA_EXE" shell hook --shell bash --root-prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
+        if [ $? -eq 0 ]; then
+        eval "$__mamba_setup"
+        else
+        alias micromamba="$MAMBA_EXE"  # Fallback on help from mamba activate
+        fi
+        unset __mamba_setup
     '';
-
-    # shellAliases = {
-    #   #;
-    # };
   };
 
   # This value determines the home Manager release that your

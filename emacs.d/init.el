@@ -270,8 +270,6 @@
     (progn
       ;; Ensure that the executable path is OK. No need
       (use-package dbus)
-      (use-package ox-hugo
-        :after ox)
       ))
 ;; (when (file-exists-p "~/.nix-profile")
 ;;   (setenv "NIX_SSL_CERT_FILE" (format "%s/.nix-profile/etc/ssl/certs/ca-bundle.crt" (getenv "HOME"))))
@@ -694,10 +692,48 @@
 ;;(setq telega-symbol-unread "\U0001f10c")
 (setq telega-use-tracking-for '(or unmuted mention))
 
+;; (load-file (let ((coding-system-for-read 'utf-8))
+;;              (shell-command-to-string "agda-mode locate")))
+(use-package dart-mode)
+
+(use-package lsp-dart
+  :hook (dart-mode . lsp)
+  :bind (:map lsp-mode
+              ("C-M-x" . lsp-dart-dap-flutter-hot-reload)))
+
+(use-package company-org-block
+  :ensure t
+  :custom
+  (company-org-block-edit-style 'auto) ;; 'auto, 'prompt, or 'inline
+  :hook ((org-mode . (lambda ()
+                       (setq-local company-backends '(company-org-block))
+                       (company-mode +1)))))
 (use-package lua-mode
   :ensure t
   :defer t
   :mode "\\.lua\\'")
+;; ob-racket too
+(require 'dr-racket-like-unicode)
+(use-package flymake-racket
+  :ensure t
+  :commands (flymake-racket-add-hook)
+  :init
+  (add-hook 'scheme-mode-hook #'flymake-racket-add-hook)
+  (add-hook 'racket-mode-hook #'flymake-racket-add-hook))
+(require 'flymake-python-pyflakes)
+;; (add-hook 'python-mode-hook 'flymake-python-pyflakes-load)
+
+(use-package racket-mode
+  :ensure t
+  :mode "\\.rkt[dl]?\\'"
+  :hook (racket-repl-mode . electric-pair-local-mode)
+  :config
+  (set-face-attribute 'racket-debug-break-face nil :background (face-attribute 'error :foreground) :foreground (face-attribute 'default :background))
+  (set-face-attribute 'racket-debug-result-face nil :foreground (face-attribute 'font-lock-comment-face :foreground) :box nil)
+  (set-face-attribute 'racket-debug-locals-face nil :foreground (face-attribute 'font-lock-comment-face :foreground) :box nil)
+  (set-face-attribute 'racket-selfeval-face nil :foreground (face-attribute 'default :foreground))
+
+  )
 
 (use-package telega
   :commands telega
@@ -1244,6 +1280,8 @@
   (dired-mode . dired-hide-dotfiles-mode))
 
 ;;end of dired;;
+(use-package circleci-api
+  :ensure t)
 
 (use-package forge
   :after magit
@@ -1619,11 +1657,6 @@
 ;;   (unless (package-installed-p 'vc-use-package)
 ;;     (package-vc-install "https://github.com/slotThe/vc-use-package")))
 
-;; (use-package blog
-;;   :after org-capture
-;;   :vc ( :url "https://gitlab.com/andreyorst/blog.el.git"
-;;         :branch "main"
-;;         ))
 
 (use-package jupyter
   ;;:defer t
@@ -1849,6 +1882,44 @@
 ;; (use-package marginalia
 ;;   :config
 ;;   (marginalia-mode))
+(require 'font-utils)
+(require 'ucs-utils)
+(require 'list-utils)
+(require 'unicode-fonts)
+(unicode-fonts-setup)
+(use-package unicode-fonts
+  :ensure t
+  :config
+  (unicode-fonts-setup))
+
+;; if I am writing an agda or lagda , it means I have load hsShell from flake and agda2-mode is in the path
+(add-to-list 'auto-mode-alist '("\\.lagda.md\\'" . agda2-mode))
+(add-to-list 'auto-mode-alist '("\\.agda\\'" . agda2-mode))
+(add-to-list 'auto-mode-alist '("\\.lhs\\'" . haskell-literate-mode))
+;; if doesn't work then try , literate-haskell-mode
+;; derived mode from haskell-mode
+;; [built-in] -
+(use-package align
+  :bind ("M-[" . align)
+  :config
+  (add-to-list 'align-rules-list
+               '(haskell-types
+                 (regexp . "\\(\\s-+\\)\\(::\\|\u2237\\)\\s-+")
+                 (modes quote (haskell-mode literate-haskell-mode))))
+  (add-to-list 'align-rules-list
+               '(haskell-assignment
+                 (regexp . "\\(\\s-+\\)=\\s-+")
+                 (modes quote (haskell-mode literate-haskell-mode))))
+  (add-to-list 'align-rules-list
+               '(haskell-arrows
+                 (regexp . "\\(\\s-+\\)\\(->\\|\u2192\\)\\s-+")
+                 (modes quote (haskell-mode literate-haskell-mode))))
+  (add-to-list 'align-rules-list
+               '(haskell-left-arrows
+                 (regexp . "\\(\\s-+\\)\\(<-\\|\u2190\\)\\s-+")
+                 (modes quote (haskell-mode literate-haskell-mode))))
+  )
+
 
 (use-package consult
   :custom
@@ -2279,8 +2350,12 @@
 (add-to-list 'auto-mode-alist '("\\.mjs\\'" . javascript-mode))
 
 ;;; nix
+;; no langtool
+;; (defun xam/org-mode-hook ()
+;;   ;; Check grammar with langtool before save
+;;   (add-hook 'before-save-hook 'langtool-check-buffer nil 'local))
 
-
+;; (add-hook 'org-mode-hook 'xam/org-mode-hook)
 
 (use-package org
   :hook ((org-babel-after-execute . org-redisplay-inline-images))
@@ -2415,41 +2490,6 @@
   (writegood-duplicates-turn-on)
   (add-hook 'text-mode-hook 'writegood-mode))
 
-;;;letx-ls eglot
-;; requires openjdk11 or java
-;; doesn't support ext files
-;; (use-package eglot-ltex
-;;   :unless (string-match "-[Mm]icrosoft" operating-system-release) ; only in linux
-;;   ;;:ensure
-;;   :commands start-eglot-ltex
-;;   :init
-;;   ;; apparently the newer version does not work
-;;   ;; https://github.com/valentjn/ltex-ls/issues/262
-;;   (setq eglot-languagetool-server-path "/etc/profiles/per-user/xameer/bin/ltex-ls/etc/profiles/per-user/xameer/bin/ltex-ls")
-
-;;   (defun start-eglot-ltex ()
-;;     (interactive)
-;;     (require 'eglot-ltex)
-;;     ;; (setq-local eglot-stay-out-of '(eldoc))  ; in org-mode, standard eldoc behavior (for src blocks heading)
-;;     ;; automatic set a dir locals to org-mode
-;;     (call-interactively #'eglot)
-;;     ;; set custom CAPE functions
-;;     ;; (setq-local completion-at-point-functions
-;;     ;;             `(cape-file
-;;     ;;               cape-dabbrev
-;;     ;;               eglot-completion-at-point
-;;     ;;               pcomplete-completions-at-point
-;;     ;;               cape-ispell))
-;;          )
-
-;; (dir-locals-set-class-variables
-;;    'ltex-config
-;;    '((nil                               ; all modes
-;;       . ((eglot-workspace-configuration
-;;           . (:ltex . (:disabledRules (:en-US ["MORFOLOGIK_RULE_EN_US"])))))))))
-;; ends;;
-;; chain it with the hook below in right order of calls later
-;; docs
 (require 'ox-pandoc)
 (use-package edit-indirect :ensure t :defer)
 (add-hook 'markdown-mode-hook 'pandoc-mode)
@@ -2597,8 +2637,17 @@
 
 (defun my/python-mode-hook ()
   (add-to-list 'company-backends 'company-jedi))
-
-(add-hook 'python-mode-hook 'my/python-mode-hook)
+(use-package outline-indent
+  :ensure t
+  :commands (outline-indent-minor-mode
+             outline-indent-insert-heading)
+  :hook ((yaml-mode . outline-indent-minor-mode)
+         (yaml-ts-mode . outline-indent-minor-mode)
+         (python-mode . outline-indent-minor-mode)
+         (python-ts-mode . outline-indent-minor-mode))
+  :custom
+  (outline-indent-ellipsis " \u25bc "))
+;;(add-hook 'python-mode-hook 'my/python-mode-hook)
 (use-package pylint
   :ensure t)
 (use-package python
@@ -2733,33 +2782,103 @@
              (message "Running rust-analyzer from host")
              (list "rust-analyzer")))
         ))
-;;; eglot servers
-(add-to-list 'eglot-server-programs '(haskell-mode . start-hls))
-(add-to-list 'eglot-server-programs '(rust-mode . start-rust-analyzer))
-(add-to-list 'eglot-server-programs '(rust-ts-mode . start-rust-analyzer))
-(add-to-list 'eglot-server-programs
-             `(python-mode
-               . ,(eglot-alternatives '(("pyright-langserver" "--stdio")
-                                        "jedi-language-server"
-                                        "pylsp"))))
-;;(add-to-list 'eglot-server-programs '(markdown-mode . ( "harper-ls"  "-s" )))
-;; or "ltex-ls"
-;; scala
+
+(use-package micromamba
+  :ensure nil
+  )
 (use-package lsp-metals
   :ensure t
   :custom
   ;;(lsp-metals-server-args '())
   (lsp-metals-enable-semantic-highlighting t)
   :hook (scala-mode . lsp))
+
 (use-package eglot
   :ensure t
   :defer t
-  :hook (
-         (python-mode . eglot-ensure)
+  :hook ((python-mode . eglot-ensure)
          (rust-mode . eglot-ensure)
-         (haskell-mode . eglot-ensure)
-         )
-  )
+         (haskell-mode . eglot-ensure))
+  :config
+  (add-to-list 'eglot-server-programs '(haskell-mode . start-hls))
+  (add-to-list 'eglot-server-programs '(rust-ts-mode . start-rust-analyzer))
+  (add-to-list 'eglot-server-programs
+               '(rust-mode . ("rust-analyzer"
+                              :initializationOptions
+                              (:procMacro (:enable t)
+                                          :cargo (:buildScripts (:enable t)
+                                                                :features "all")))))
+  (add-to-list 'eglot-server-programs
+               `(python-mode . ,(eglot-alternatives '(("pyright-langserver" "--stdio")
+                                                      "jedi-language-server"
+                                                      "pylsp")))))
+
+;;
+;;strings enclosed in double quotes are read literally, while single quotes are used for quoting expressions,
+;;meaning they do not evaluate the expression that follows. Backticks are used for quasi-quoting, allowing
+;;for selective evaluation of parts of the expression within the backtick
+;;
+(with-eval-after-load "lsp-rust"
+  (lsp-register-client
+   (make-lsp-client
+    :new-connection (lsp-stdio-connection
+                     (lambda ()
+                       `(,(or (executable-find
+                               (cl-first lsp-rust-analyzer-server-command))
+                              (lsp-package-path 'rust-analyzer)
+                              "rust-analyzer")
+                         ,@(cl-rest lsp-rust-analyzer-server-args))))
+    :remote? t
+    :major-modes '(rust-mode)
+    :initialization-options 'lsp-rust-analyzer--make-init-options
+    :notification-handlers (ht<-alist lsp-rust-notification-handlers)
+    :action-handlers (ht ("rust-analyzer.runSingle" #'lsp-rust--analyzer-run-single))
+    :library-folders-fn (lambda (_workspace) lsp-rust-library-directories)
+    :after-open-fn (lambda ()
+                     (when lsp-rust-analyzer-server-display-inlay-hints
+                       (lsp-rust-analyzer-inlay-hints-mode)))
+    :ignore-messages nil
+    :server-id 'rust-analyzer-remote)))
+;;; eglot servers
+;; (add-to-list 'eglot-server-programs '(haskell-mode . start-hls))
+;; (add-to-list 'eglot-server-programs '(rust-mode . start-rust-analyzer))
+;; (add-to-list 'eglot-server-programs '(rust-ts-mode . start-rust-analyzer))
+;; (add-to-list 'eglot-server-programs
+;;              `(python-mode
+;;                . ,(eglot-alternatives '(("pyright-langserver" "--stdio")
+;;                                         "jedi-language-server"
+;;                                         "pylsp"))))
+;; ((rust-mode
+;;   .((eglot-workspace-configuration
+;;      . (:rust-analyzer
+;;         ( :check ( :invocationLocation "root"
+;;                                        :invocationStrategy "once"
+;;                                        :overrideCommand ["python3"
+;;                                                          "x.py"
+;;                                                          "check"
+;;                                                          "--json-output"])
+;;                  :linkedProjects ["Cargo.toml"
+;;                                   "src/tools/x/Cargo.toml"
+;;                                   "src/bootstrap/Cargo.toml"
+;;                                   "src/tools/rust-analyzer/Cargo.toml"
+;;                                   "compiler/rustc_codegen_cranelift/Cargo.toml"
+;;                                   "compiler/rustc_codegen_gcc/Cargo.toml"]
+;;                  :rustfmt ( :overrideCommand ["build/host/rustfmt/bin/rustfmt"
+;;                                               "--edition=2021"])
+;;                  :procMacro ( :server "build/host/stage0/libexec/rust-analyzer-proc-macro-srv"
+;;                                       :enable t)
+;;                  :cargo ( :buildScripts ( :enable t
+;;                                                   :invocationLocation "root"
+;;                                                   :invocationStrategy "once"
+;;                                                   :overrideCommand ["python3"
+;;                                                                     "x.py"
+;;                                                                     "check"
+;;                                                                     "--json-output"])
+;;                                         :sysrootSrc "./library"
+;;                                         :extraEnv (:RUSTC_BOOTSTRAP "1"))
+;;                  :rustc ( :source "./Cargo.toml" )))))))
+
+
 (define-minor-mode prose-mode
   "Set up a buffer for prose editing.
     This enables or modifies a number of settings so that the
@@ -2872,6 +2991,7 @@
 ;; load epkgs
 ;;(require 'alarm)
 ;; load modules
+;;(require 'get-commit-data)
 (require 'web-services)
 (require 'my-tmux)
 (require 'my-env)
@@ -2889,10 +3009,10 @@
 (require 'my-tailmacs)
 (require 'ya-org-capture)
 (require 'bannedit)
+(require 'emacs-test)
 ;; error cache must be active
 ;;(require ' ry-org-scrum)
 ;;(require 'eglot-ltex)
-;;(require 'blog)
 ;;uncomment on debug
 ;;(require 'my-dired)
 (require 'macro-expander)

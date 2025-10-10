@@ -1,5 +1,6 @@
 # Auto-generated using compose2nix v0.3.2-pre.
 { pkgs, lib, config, ... }:
+
 # replace hasura with pstgresml
 {
   # Runtime
