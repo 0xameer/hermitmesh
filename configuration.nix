@@ -27,7 +27,20 @@
   };
   boot.blacklistedKernelModules =
     [ "noveau" "nvidiafb" "nvidia-drm" "nvidia-uvm" "nvidia-modset" ];
+  # test
+  # boot.initrd.kernelModules = [
+  #   "usbhid"
+  #   "xhci_pci"
+  #   "ehci_pci"
+  # ];
 
+  # boot.kernelModules = [
+  #   "kvm-intel"
+  #   "usbhid"
+  #   "xhci_pci"
+  #   "ehci_pci"
+  # ];
+  # end of test
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   #nix.package = lib.lowPrio pkgs.lix;
@@ -75,7 +88,7 @@
   i18n.defaultLocale = "en_IN";
 
   i18n.inputMethod = {
-    enable = true;
+    enable = false;
     type = "ibus";
     ibus.engines = with pkgs.ibus-engines; [
       # Add your desired input engines here
@@ -114,7 +127,7 @@
     # };
   };
   # Enable the X11 windowing system.
-  # services.xserver.enable = true;
+  services.xserver.enable = true;
   services.windscribe.enable = true;
 
   #security.pki.certificateFiles = [ "/etc/ssl/localcerts/mkcert-rootCA.pem" ];
@@ -264,7 +277,7 @@
   # askpass and zsh
 
   services.xserver = {
-    layout = "us,hi";
+    layout = "us";
     xkbVariant = "";
     videoDrivers = [ "nvidia" ];
   };
