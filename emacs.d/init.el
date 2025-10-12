@@ -140,7 +140,7 @@
   (require 'use-package))
 
 (unless (getenv "NIX_PATH")
-  (unless package-archive-contents (package-refresh-contents))
+  ;;(unless package-archive-contents (package-refresh-contents))
   ;;(require 'use-package-ensure)
   ;;(setq use-package-always-ensure t)
   )
@@ -430,9 +430,7 @@
 ;;   :config
 ;;   (consult-gh-embark-mode +1))
 
-;; (use-package use-package-ensure-system-package
-;;   :ensure t
-;;   )
+
 
 ;;; leader keys ;;
 (use-package remind-bindings   :hook (after-init . remind-bindings-initialise)   :bind (("C-c C-d" . 'remind-bindings-togglebuffer)
