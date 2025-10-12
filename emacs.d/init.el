@@ -141,8 +141,8 @@
 
 (unless (getenv "NIX_PATH")
   (unless package-archive-contents (package-refresh-contents))
-  (require 'use-package-ensure)
-  (setq use-package-always-ensure t)
+  ;;(require 'use-package-ensure)
+  ;;(setq use-package-always-ensure t)
   )
 ;; NIX related
 (dolist (path load-path)
