@@ -617,7 +617,7 @@
     root = "/home/xameer/text/dist";
     configuration = { general = { directory-listing = true; }; };
   };
-
+  ## fan sound
   # ### Enable thermald for CPU thermal management
   # services.thermald.enable = true;
 
