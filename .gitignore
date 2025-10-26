@@ -4,6 +4,7 @@
 .devenv
 result
 *.elc
+*.qcow2
 .emacs/eln-cache
 tramp.*
 .#*

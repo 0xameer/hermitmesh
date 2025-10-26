@@ -1,32 +1,49 @@
-{ inputs, sops, unstable, lib, config, lix-module, pkgs, callPackage, ... }: {
+# # wtf - its not a nixos module
+## vm says hello
+{ inputs
+, sops
+, nixgl
+, unstable
+, lib
+, config
+, lix-module
+, pkgs
+, callPackage
+, ...
+}:
+
+{
+
   imports = [
     # Include the results of the hardware scan.
     # replace with inputs
+
     (inputs.nixopts-search + "/nix/module.nix")
     ./hardware-configuration.nix
+    #./sys/host-rocker-switch.nix
     # ./sys/docker-compose.nix
     # ./sys/postgres.nix
     #./sys/battery.nix
-    ./sys/syncthing-ci.nix
+    #./sys/syncthing-ci.nix
     inputs.nixos-hardware.nixosModules.lenovo-thinkpad-p52
     inputs.nixos-hardware.nixosModules.common-gpu-nvidia
-    inputs.windscribe-bin.nixosModules.default # Import the module
+    #inputs.windscribe-bin.nixosModules.default # Import the module
   ];
 
   # Bootloader
   boot.kernelParams = [
     #ipv6.disable = true;
-    #nvidia-drm-moeset = 1;
-    #nvdidia-drm.fbdev = 1;
-    #nouveau.modset = 0;
+    "nvidia-drm-modeset=1"
   ];
+
   #boot.loader.systemd-boot.netbootxyz.enable = true;
   boot.kernel.sysctl = {
     "net.ipv4.ip_forward" = "1";
     "net.ipv6.conf.all.forwarding" = "1";
   };
-  boot.blacklistedKernelModules =
-    [ "noveau" "nvidiafb" "nvidia-drm" "nvidia-uvm" "nvidia-modset" ];
+
+  # boot.blacklistedKernelModules =
+  #   [ "noveau" "nvidiafb" "nvidia-drm" "nvidia-uvm" "nvidia-modset" ];
   # test
   # boot.initrd.kernelModules = [
   #   "usbhid"
@@ -34,12 +51,21 @@
   #   "ehci_pci"
   # ];
 
-  # boot.kernelModules = [
-  #   "kvm-intel"
-  #   "usbhid"
-  #   "xhci_pci"
-  #   "ehci_pci"
-  # ];
+  boot.kernelModules = [
+    # "kvm-intel"
+    # "usbhid"
+    # "xhci_pci"
+    # "ehci_pci"
+    "bridge"
+    "macvlan"
+    "tap"
+    "tun"
+    "nbd"
+    #"cpufreq_powersave"
+    "loop"
+    "atkbd"
+    "ctr"
+  ];
   # end of test
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -52,6 +78,18 @@
   # nix.settings.flake-registry = ""
   #     Use flakes as much as possible as apparently they do a better job at caching
   #     While offline make use of --no-build-nix if there is a problem to disables building a new Nix
+  # to be used with vm
+  nix.sshServe =
+    let
+      myKeys = pkgs.fetchurl {
+        url = "https://github.com/0xameer.keys";
+        sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
+      };
+    in
+    {
+      enable = true;
+      keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
+    };
 
   nix.settings = {
     #use-xdg-base-directories = true;
@@ -127,9 +165,6 @@
     # };
   };
   # Enable the X11 windowing system.
-  services.xserver.enable = true;
-  services.windscribe.enable = true;
-
   #security.pki.certificateFiles = [ "/etc/ssl/localcerts/mkcert-rootCA.pem" ];
   security.acme = {
     acceptTerms = true;
@@ -231,7 +266,6 @@
   #   enable = true;
   # };
 
-  #services.tailscale.enable = true;
   #Add Tailscale to your active programs.
   #  UDP-GRO-Forwarding
   # google who?
@@ -248,9 +282,14 @@
       WHOOGLE_CONFIG_THEME = "dark";
     };
   };
+  #  age.secrets.vpn-preauth.file = ../secrets/vpn-preauth.age;
   services.tailscale = {
     enable = true;
-
+    #    authKeyFile = config.age.secrets.vpn-preauth.path;
+    #   extraUpFlags = [
+    #   "--login-server=https://your-instance" # if you use a non-default tailscale coordinator
+    #   "--accept-dns=false" # if its' a server you prolly dont need magicdns
+    # ];
     #authKeyFile = "/run/secrets/tailscale_key";
     extraDaemonFlags = [ "--no-logs-no-support" ];
     useRoutingFeatures =
@@ -258,7 +297,7 @@
   };
   # Set Tailscale UDP as they do not stick and I have not figured out how to make ethtool settings stick.
   services.tailscale.interfaceName =
-    "userspace-networking"; # Tailscale Exit Nodes expect a powerful modern CPU, this could hammer your CPU with enough traffic!
+    "tailscale0"; # Tailscale Exit Nodes expect a powerful modern CPU, this could hammer your CPU with enough traffic!
   # services.networkd-dispatcher = {
   #   enable = true;
   #   rules."50-tailscale" = {
@@ -269,9 +308,41 @@
   #   };
   # };
 
-  # Enable the GNOME Desktop Environment
-  programs.xwayland.enable = true; # xWayland support for x11 apps.
-  services.xserver.displayManager.gdm.enable = true;
+  # Enable th  GNOME Desktop Environment
+  # xWayland support for x11 apps.
+  programs.niri.enable = false;
+
+  #services.displayManager = {
+  #         defaultSession = "gdm+leftwm";
+  #         session = [
+  #           {
+  #             manage = "window";
+  #             name = "leftwm";
+  #             start = ''
+  #               start = ''
+  #                leftwm &
+  #               waitPID=$!
+  #             '';
+  #           }
+  #           {
+  #             manage = "window";
+  #             name = "xmonad";
+  #             start = ''
+  #               xmonad &
+  #               waitPID=$!
+  #             '';
+  #           }
+  #         ];
+  #         ...
+  # };
+  services.xserver.enable = true;
+  programs.xwayland.enable = true;
+  services.xserver.displayManager = {
+    gdm = {
+      enable = true;
+      wayland = true;
+    };
+  };
   services.xserver.desktopManager.gnome.enable = true;
 
   # askpass and zsh
@@ -279,22 +350,33 @@
   services.xserver = {
     layout = "us";
     xkbVariant = "";
-    videoDrivers = [ "nvidia" ];
+    videoDrivers = [ "nvidia" "intel" "modesetting" ];
   };
+  xdg.portal = {
+    enable = true;
+    wlr.enable = true;
+    config.sway = { default = lib.mkForce [ "wlr" "gtk" ]; };
+
+  };
+
   hardware.nvidia = {
     package = config.boot.kernelPackages.nvidiaPackages.stable;
     open = false;
     #nvdiaSettings = true;
     modesetting.enable = lib.mkDefault true;
-    # powerManagement = {
-    #   enable = true;
-    #   finegrained = false;
-    # };
+    prime = {
+      offload.enable = true; # or sync.enable = true
+      intelBusId = "PCI:0:2:0";
+      nvidiaBusId = "PCI:1:0:0";
+    };
   };
   hardware.opengl = {
     enable = true;
-    #driSupport = true;
+    # try with nixgl
+    package = pkgs.mesa;
+    # includes software rendering drivers like swrast
     extraPackages = with pkgs; [ libvdpau-va-gl ];
+
   };
   hardware.graphics.extraPackages = with pkgs;
     [
@@ -302,15 +384,15 @@
       # NVIDIA is enabled by the NixOS NVIDIA hardware module.
     ];
 
-  hardware.nvidia.prime = {
-    sync.enable = true;
-    offload = {
-      enable = false;
-      #enableOffloadCmed = false;
-    };
-    intelBusId = "PCI:0:2:0";
-    nvidiaBusId = "PCI:1:0:0";
-  };
+  # hardware.nvidia.prime = {
+  #   sync.enable = true;
+  #   offload = {
+  #     enable = false;
+  #     #enableOffloadCmed = false;
+  #   };
+  #   intelBusId = "PCI:0:2:0";
+  #   nvidiaBusId = "PCI:1:0:0";
+  # };
   hardware.graphics.enable = true;
   hardware.pulseaudio.enable = false;
   security.rtkit.enable = true;
@@ -320,7 +402,7 @@
     alsa.support32Bit = true;
     pulse.enable = true;
   };
-  users.groups.docker.members = [ "xameer" ];
+  #users.groups.docker.members = [ "xameer" ];
   # users.groups.podman = {
   #   gid = 10;
   #   members = [ "xameer" ];
@@ -343,19 +425,18 @@
   #     }];
   #   };
   # };
-  users.defaultUserShell = pkgs.zsh;
+  users.defaultUserShell = lib.mkForce pkgs.zsh;
   users.users.nginx.extraGroups = [ "acme" ];
-  users.groups.podman = {
-    gid = 972;
-    members = [ "xameer" ];
-  };
+  # users.groups.podman = {
+  #   gid = 972;
+  #   members = [ "xameer" ];
+  # };
 
   users.users.xameer = {
     isNormalUser = true;
-    shell = pkgs.zsh;
+    shell = lib.mkForce pkgs.zsh;
     description = "xameer";
-    extraGroups =
-      [ "networkmanager" "wheel" "video" "docker" "podman" "windscribe" ];
+    extraGroups = [ "networkmanager" "wheel" "video" ];
 
     packages = with pkgs;
       [
@@ -446,10 +527,10 @@
     export PATH="$HOME/.local/bin:$PATH"
   '';
   environment.localBinInPath = true;
-  # environment.sessionVariables = {
-  #   WLR_NO_HARDWARE_CURSORS = 1;
-  #   XCURSOR_THEME = "default";
-  # };
+  environment.sessionVariables = {
+    XDG_RUNTIME_DIR = "/run/user/${toString config.users.users.xameer.uid}";
+
+  };
 
   environment.systemPackages = with pkgs;
     [
@@ -458,12 +539,14 @@
         (ps: with ps; [ jedi-language-server epc python-lsp-server pybindgen ]))
       unstable.enchant
       nixfmt
+      slurp
+      grim
       gnomeExtensions.appindicator
       gnomeExtensions.battery-health-charging
       toybox
       curlWithGnuTls
       mkcert
-
+      hping
       #step-ca
       tlsrpt-reporter
       openssl_3
@@ -484,7 +567,9 @@
       #vllm
       #snowflake-connector-python
       #gnomeExtensions.appindicator
-      tlp
+
+      toybox
+      lshw-gui
       powertop
       s-tui
       nix-prefetch-docker
@@ -523,7 +608,39 @@
     ] ++ [ config.boot.kernelPackages.cpupower ];
   programs.localsend.enable = true;
   programs.localsend.openFirewall = true;
-  programs.extra-container.enable = true;
+  #programs.extra-container.enable = true;
+  services.greetd = {
+    enable = false;
+    settings = {
+      default_session = {
+        command = "${pkgs.greetd.tuigreet}/bin/tuigreet --time --cmd sway";
+        user = "greeter";
+      };
+    };
+  };
+  programs.nbd.enable = true;
+  programs.sway = {
+    enable = false;
+    wrapperFeatures = {
+      base = true;
+      gtk = true;
+    };
+
+    extraOptions = [ "--unsupported-gpu" ];
+    extraSessionCommands = ''
+      export MOZ_ENABLE_WAYLAND=1
+      export QT_QPA_PLATFORM=wayland
+      export QT_WAYLAND_DISABLE_WINDOWDECORATION="1"
+      export SDL_VIDEODRIVER=wayland
+      export XDG_CURRENT_DESKTOP="sway"
+      export XDG_SESSION_TYPE="wayland"
+      export _JAVA_AWT_WM_NONREPARENTING=1
+      export GBM_BACKEND=nvidia-drm
+      export GBM_BACKENDS_PATH=/etc/gbm
+      export __GLX_VENDOR_LIBRARY_NAME=nvidia
+      export WLR_NO_HARDWARE_CURSORS=1
+    '';
+  };
   programs.nix-ld.enable = true;
   programs.nix-ld.libraries = with pkgs; [
     hadoop
@@ -558,10 +675,10 @@
   # env | grep SSH.
   #  xprop _NET_WM_PID | sed 's/_NET_WM_PID(CARDINAL) = //'
 
-  environment.etc."containers/registries.conf".text = lib.mkDefault ''
-    [registries.search]
-    registries = ['docker.io']
-  '';
+  # environment.etc."containers/registries.conf".text = lib.mkDefault ''
+  #   [registries.search]
+  #   registries = ['docker.io']
+  # '';
   virtualisation.containers.enable = true;
 
   virtualisation.docker = {
@@ -624,12 +741,12 @@
     address = "0.0.0.0";
     port = 8081;
   }];
-  services.static-web-server = {
-    enable = true;
-    listen = "[::]:9999";
-    root = "/home/xameer/text/dist";
-    configuration = { general = { directory-listing = true; }; };
-  };
+  # services.static-web-server = {
+  #   enable = true;
+  #   listen = "[::]:9999";
+  #   root = "/home/xameer/text/dist";
+  #   configuration = { general = { directory-listing = true; }; };
+  # };
   ## fan sound
   # ### Enable thermald for CPU thermal management
   # services.thermald.enable = true;
@@ -694,17 +811,18 @@
   ### Intel GPU tools for monitoring/diagnostics
   hardware.intel-gpu-tools.enable = true;
 
-  services.netdata.enable = true;
-  services.netdata.config = {
-    global = {
-      "page cache size" = 32; # max 32MB o memory
-      "update every" = 30; # 30s interval
-    };
-    ml = {
-      "enabled" = "yes"; # machine learning
-    };
-  };
+  # services.netdata.enable = true;
+  # services.netdata.config = {
+  #   global = {
+  #     "page cache size" = 32; # max 32MB o memory
+  #     "update every" = 30; # 30s interval
+  #   };
+  #   ml = {
+  #     "enabled" = "yes"; # machine learning
+  #   };
+  # };
   # port mapping
+
   systemd.network.config.addRouteTablesToIPRoute2 = true;
   networking.iproute2 = {
     enable = true;
@@ -713,6 +831,19 @@
     #   2 vpn_table
     # '';
   };
+  networking.defaultGateway = "10.168.146.157";
+  networking.bridges.br0.interfaces = [ "wlp0s20f3" ];
+
+  networking.interfaces.br0 = {
+    useDHCP = false; # Since you want static IP
+    ipv4.addresses = [{
+      address = "10.168.146.51";
+      prefixLength = 24;
+    }];
+  };
+
+  #networking.firewall.enable = false;  # adjust according to security needs
+
   services.pixiecore = {
     enable = true;
     openFirewall = true;
@@ -721,15 +852,91 @@
   };
   services.sysprof.enable = true;
   #services.udev.packages = with pkgs; [ gnome.gnome-settings-daemon ];
-  networking.firewall = {
-    enable = true;
-    trustedInterfaces = [ "tailscale0" ];
-    allowedUDPPorts = [ config.services.tailscale.port ];
-    allowedTCPPorts = [ config.services.tailscale.port ];
+  # update for blocking and filterng traffic , isolating for vm as of now.
+  # cause Tailscale to rely on relay servers (DERP), which can increase latency and reduce throughput.
+  # to run services on ports 80/443 and want to access them over Tailscale (or expose them via Tailscale Funnel), then I need allowedTCPPorts = [ 22 80 443 ];
+  # for wired conn only
+  # networking.firewall = {
+  #   enable = true;
+  #   allowPing = true;
+  #   trustedInterfaces = [ "tailscale0" ];
+  #   allowedUDPPorts = [ config.services.tailscale.port ];
+  #   allowedTCPPorts = [ config.services.tailscale.port ];
+  #   interfaces."tailscale0".allowedTCPPorts = config.services.openssh.ports;
+  #   extraCommands = ''
+  #     # Allow forwarding from VM bridge to external interface
+  #     iptables -A FORWARD -i br0 -o enp0s31f6 -j ACCEPT
+  #     iptables -A FORWARD -i enp0s31f6 -o br0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+
+  #     # Masquerade outbound VM traffic through host interface
+  #     iptables -t nat -A POSTROUTING -s 192.168.100.0/24 -o enp0s31f6 -j MASQUERADE
+  #   '';
+  #   extraStopCommands = ''
+  #     #vm firewall is confiured from host and runs there , it shouldnt run on host
+  #     iptables -D FORWARD -i br0 -o enp0s31f6 -j ACCEPT || true
+  #     iptables -D FORWARD -i enp0s31f6 -o br0 -m state --state RELATED,ESTABLISHED -j ACCEPT || true
+  #     iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o enp0s31f6 -j MASQUERADE || true
+  #   '';
+  # };
+  # for wireless interface
+  networking = {
+    nat = {
+      enable = true;
+      internalInterfaces = [ "vnet0" "vnet1" ]; # QEMU virtual NIC interfaces
+      externalInterface = "wlp0s20f3"; # Host wireless interface
+    };
+
+    firewall = {
+      enable = true;
+      allowPing = true;
+      trustedInterfaces = [ "tailscale0" ];
+      allowedUDPPorts = [ config.services.tailscale.port 41641 ];
+      allowedTCPPorts = [ config.services.tailscale.port ];
+
+      interfaces."tailscale0".allowedTCPPorts = config.services.openssh.ports;
+
+      extraCommands = ''
+        iptables -A FORWARD -i vnet0 -o wlp0s20f3 -j ACCEPT
+        iptables -A FORWARD -i wlp0s20f3 -o vnet0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+        iptables -t nat -A POSTROUTING -s 192.168.100.0/24 -o wlp0s20f3 -j MASQUERADE
+
+        iptables -A FORWARD -i vnet1 -o wlp0s20f3 -j ACCEPT
+        iptables -A FORWARD -i wlp0s20f3 -o vnet1 -m state --state RELATED,ESTABLISHED -j ACCEPT
+        iptables -t nat -A POSTROUTING -s 192.168.101.0/24 -o wlp0s20f3 -j MASQUERADE
+      '';
+
+      extraStopCommands = ''
+        iptables -D FORWARD -i vnet0 -o wlp0s20f3 -j ACCEPT || true
+        iptables -D FORWARD -i wlp0s20f3 -o vnet0 -m state --state RELATED,ESTABLISHED -j ACCEPT || true
+        iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o wlp0s20f3 -j MASQUERADE || true
+
+        iptables -D FORWARD -i vnet1 -o wlp0s20f3 -j ACCEPT || true
+        iptables -D FORWARD -i wlp0s20f3 -o vnet1 -m state --state RELATED,ESTABLISHED -j ACCEPT || true
+        iptables -t nat -D POSTROUTING -s 192.168.101.0/24 -o wlp0s20f3 -j MASQUERADE || true
+      '';
+    };
   };
-  networking.firewall.interfaces."tailscale0".allowedTCPPorts =
-    config.services.openssh.ports;
+
+  # networking.firewall = {
+  #   enable = true;
+  #   allowPing = true;
+  #   trustedInterfaces = [ "tailscale0" ];
+  #   allowedUDPPorts = [ config.services.tailscale.port ];
+  #   allowedTCPPorts = [ config.services.tailscale.port ];
+  # };
+  # networking.firewall.interfaces."tailscale0".allowedTCPPorts =
+  #   config.services.openssh.ports;
   services.avahi = { enable = false; };
+  services.upower = {
+    enable = true;
+    percentageLow = 40;
+    percentageCritical = 20;
+    percentageAction = 8;
+    allowRiskyCriticalPowerAction = true;
+    criticalPowerAction = "Hibernate";
+  };
+
+  #services.cpupower-gui.enable = true;
   #services.s6-init.enable = true;
   services.openssh = {
     enable = true;
@@ -765,7 +972,7 @@
   # };
 
   programs.git.enable = true;
-  services.emacs.enable = true;
+  #services.emacs.enable = true;
 
   programs.gnupg.agent = {
     enable = true;

@@ -156,6 +156,7 @@
 ;;(add-to-list 'load-path (concat ocamlformat-location "/share/emacs/site-lisp"))
 (setq package-enable-at-startup nil)
 (setq package-native-compile t)
+(gcmh-mode 1)
 (setq warning-minimum-level :emergency)
 (setq use-package-verbose t)
 
@@ -221,14 +222,7 @@
                                    (user-error "No project selected"))))
                   :template "* TODO testing %?")
                  ;; (("Markdown Capture"
-                 ;;   :keys "c"
-                 ;;   :type plain
-                 ;;   :file
-                 ;;   ,#'(lambda () (find-a-markdown-file-for-capture "Capture into: "))
-                 ;;   :function
-                 ;;   ,#'(lambda ()) ;; should set point in file appropriately, but how?
-                 ;;   :empty-lines-before 1
-                 ;;   :template "# %?"))
+
                  )
                )
          ))
@@ -399,7 +393,7 @@
 
 ;;; packages
 (require 'dash)
-(require 'kanban)
+;;(require 'kanban)
 ;;(require org-kanban)
 (use-package with-editor
   ;; comment out after block if needed
@@ -824,35 +818,6 @@
   ;;                                       :empty-lines 1)))
   )
 
-;; langtool
-;; (use-package langtool
-;;   :init
-;;   (setq langtool-java-bin "/etc/profiles/per-user/xameer/bin/java")
-;;   (setq langtool-language-tool-jar "/etc/profiles/per-user/xameer/share/languagetool.jar")
-;;   (setq langtool-language-tool-server-jar "/etc/profiles/per-user/xameer/share/languagetool-server.jar")
-;;   (setq langtool-server-user-arguments '("-p" "15151"))
-;;   (setq langtool-http-server-host "localhost")
-;;   (setq langtool-http-server-port "7032")
-;;   (setq languagetool-java-arguments '("-Dfile.encoding=UTF-8"
-;;                                       "-cp" "${pkgs.languagetool}/share/")
-;;         languagetool-java-bin "${pkgs.jdk23_headless}/bin/java"
-;;         languagetool-console-command "${pkgs.languagetool}/share/languagetool-commandline.jar"
-;;         languagetool-server-command "${pkgs.languagetool}/share/languagetool-server.jar")
-;;   )
-
-
-
-;; (use-package flycheck-languagetool
-;;   :hook
-;;   (text-mode . (lambda () (require 'flycheck-languagetool)))
-
-;;   :init
-;;   (setq flycheck-languagetool-server-jar "/etc/profiles/per-user/xameer/share/languagetool-server.jar")
-;;   (setq flycheck-languagetool-server-port "15151")
-;;   (setq flycheck-languagetool-language "en-US"))
-
-
-;;deprecated lsp-grammarly
 (use-package writegood-mode
   :ensure
   :config
@@ -1255,7 +1220,15 @@
           (project-dired "dired")
           (my/project-vterm "vterm" ?t)
           (project-switch-to-buffer "find buffer" ?b)
-          (project-vc-dir "vc")))
+          (project-vc-dir "vc")
+          (project-vc-extra-root-markers '(
+                                           "package.json"
+                                           "*.cabal"
+                                           "*.yaml"
+                                           "*.toml"
+                                           "requirements.txt"
+                                           "autogen.sh"))
+          ))
   :bind (:map project-prefix-map
               ("t" . my/project-vterm)
               ("d" . project-dired)
@@ -3008,12 +2981,13 @@
 (require 'ya-org-capture)
 (require 'bannedit)
 (require 'emacs-test)
+(require 'my-macros)
+(require 'macro-expander)
 ;; error cache must be active
 ;;(require ' ry-org-scrum)
 ;;(require 'eglot-ltex)
 ;;uncomment on debug
 ;;(require 'my-dired)
-(require 'macro-expander)
 ;; enable it only in rust projects
 ;;(require 'rustowlsp)
 ;; choose this over native ob-haskell?

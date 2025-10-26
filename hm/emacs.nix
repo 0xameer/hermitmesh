@@ -78,7 +78,7 @@ let
       meow-tree-sitter
       aria2
       torrent-mode
-
+      gcmh
       #window-purpose
       presentation
       default-text-scale
@@ -245,6 +245,7 @@ let
     ]) ++ (with pkgs.emacsPackages; [
       lsp-jedi
       dart-mode
+
       font-utils
       ucs-utils
       list-utils

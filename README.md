@@ -1,5 +1,9 @@
 # README
 
+* TO build the vm
+
+    ```nixos-rebuild build-vm --flake .#thinpadTest-vm```
+
 ## Reproducibly running processes in isolated namespaces
 
 - To run apps in isolated environments, in N NixOs containers with containerd
@@ -30,7 +34,7 @@ nix develop .#ci -c init-pg
 
 
 ```
-### try without install
+### try CI without install
 
 - `nix run .#linuxVM`
   - As of now, VM has a K3S aganet and gitlab runner service.

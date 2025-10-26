@@ -1,14 +1,10 @@
 { inputs, unstable, config, lib, pkgs, callPackage, ... }:
 let
   name = [ "xameer" "carnotweat" ];
+  menu = "wofi -f -S run -i";
+  modifier = "Mod4";
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
-  # secretspec = pkgs.callPackage ./pkgs/secretspec.nix { };
-  # DIY later
-  # neovimconfig = import ./hm/neovim;
-  # nvim = inputs.nixvim.legacyPackages.x86_64-linux.makeNixvimWithModule {
-  #   inherit pkgs;
-  #   module = neovimconfig;
-  # };
+  isGuest = config.services.qemuGuest.enable or false;
 in
 {
 
@@ -20,11 +16,14 @@ in
     #neovim-flake.nixosModules.hm
   ];
   home.sessionVariables = rec {
-    SHELL = "zsh";
+    SHELL = lib.mkForce "zsh";
     EDITOR = "${pkgs.emacs-nox}/bin/emacsclient -nw -a \\ \\";
     GIT_EDITOR = EDITOR;
     VISUAL = "${pkgs.emacs-nox}/bin/emacs-30.1 -cna \\ \\";
     QT_QPA_PLATFORM_PLUGIN_PATH = "${pkgs.qt6.qtbase.outPath}/lib/qt-6/plugins";
+    XDG_SESSION_TYPE = "wayland";
+    MOZ_ENABLE_WAYLAND = "1";
+    #XDG_CURRENT_DESKTOP = "sway";
     # POSTGRES_USER = "postgres";
     # POSTGRES_PASSWORD = "postgres";
     # POSTGRES_HOST = "localhost";
@@ -53,6 +52,27 @@ in
       generateKey = true;
     };
   };
+  xsession = {
+    enable = true;
+    #initExtra = extra + polybarOpts;
+    #    windowManager.xmonad = {
+    #   enable = true;
+    #   enableContribAndExtras = true;
+    #   extraPackages = hp: [
+    #     hp.dbus
+    #     hp.monad-logger
+    #   ];
+    #   config = ./config.hs;
+    # };
+    #command = "";
+    # let
+    #   xmonad = pkgs.xmonad-with-packages.override {
+    #     packages = self: [ self.xmonad-contrib self.taffybar ];
+    #   };
+    # in
+    # "${xmonad}/bin/xmonad";
+
+  };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
     #"Xcursor.size" = 16;
@@ -62,11 +82,29 @@ in
     #name = "Noto Sans";
     size = "12";
   };
-
+  home.pointerCursor = {
+    gtk.enable = true;
+    sway.enable = false;
+    x11 = {
+      enable = true;
+      defaultCursor = "Adwaita";
+    };
+    package = pkgs.adwaita-icon-theme;
+    name = "Adwaita";
+    size = 22;
+  };
   #home.keyboard.options
+  # put in dataIO
   dconf = {
     enable = true;
     settings = {
+      "org/gnome/desktop/session" = {
+        idle-delay = 0; # Disable screen blanking timeout
+      };
+      "org/gnome/desktop/screensaver" = {
+        lock-enabled = false; # Disable screen lock
+        idle-activation-enabled = false; # Disable screensaver activation
+      };
       "org/gnome/desktop/interface" = { show-battery-percentage = true; };
       "org/gnome/shell" = {
 
@@ -108,7 +146,9 @@ in
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
-    argocd
+    wofi
+    xorg.xinit
+    unstable.qemu
     #python313Full
     xcftools
     gimp3-with-plugins
@@ -218,6 +258,15 @@ in
   programs.ssh = {
     enable = true;
     controlMaster = "auto";
+    # hostname of host machne for tailscale
+    # exchnage between this and vm's localhost
+    matchBlocks."thinkpad-1" = {
+      hostname = "127.0.0.1";
+      user = "xameer";
+      port = 2222;
+      identityFile = [ "~/.ssh/nixstore-id_ed25519" ];
+      extraOptions = { IdentitiesOnly = "yes"; };
+    };
     #key host multiplexing with hashknownhosts
     #     Whether the connection to the authentication agent (if any
     # will be forwarded to the remote machine.
@@ -249,6 +298,57 @@ in
   #     Restart = "on-failure";
   #   };
   # };
+  wayland.windowManager.sway = {
+    enable = false;
+    checkConfig = false;
+    wrapperFeatures.gtk = true;
+    #input."*".xkb_layout = "us";
+    config = rec {
+      gaps.inner = 10;
+      gaps.outer = config.wayland.windowManager.sway.config.gaps.inner;
+      modifier = "Mod4"; # Use only Mod4, no Shift or Alt combined
+      keybindings = {
+        "${modifier}+Return" = "exec kitty"; # open terminal
+        "${modifier}+d" = "exec dmenu_run"; # open menu
+        "${modifier}+b" = "swaybar"; # show swaybar
+      };
+      # modifier = "Mod4"; # Change from Shift to Mod4 (Super key)
+      # keybindings = pkgs.lib.mkOptionDefault {
+      #   "${modifier}+x" = "kill";
+      #   "${modifier}+n" = "exec ${menu}";
+      #   "${modifier}+C+f" = "exec firefox -p default";
+      #   "${modifier}+c" = ''exec grim -g "$(slurp)" - | wl-copy'';
+      #   "${modifier}+Shift+c" = ''
+      #     exec mkdir -p /home/xameer/Pictures/$(date +%F)
+      #     exec grim -g "$(slurp)" - | tee /home/xameer/Pictures/$(date +%F)/$(date +%H-%M-%S).png
+      #   '';
+      # };
+      bars = [{ "command" = "waybar"; }];
+      menu = "wofi --show run -i";
+      # Use kitty as default terminal
+      terminal = "kitty";
+      startup = [
+        # Launch Firefox on start
+        { command = "firefox"; }
+      ];
+    };
+
+    extraSessionCommands = "export LIBGL_ALWAYS_SOFTWARE=1";
+  };
+  # kanshi systemd service
+  # systemd.user.services.kanshi = {
+  #   #description = "kanshi daemon";
+  #   environment = {
+  #     WAYLAND_DISPLAY = "wayland-1";
+  #     DISPLAY = ":0";
+  #   };
+  #   serviceConfig = {
+  #     Type = "simple";
+  #     ExecStart = "${pkgs.kanshi}/bin/kanshi -c kanshi_config_file";
+  #   };
+  # };
+
+  #wayland.systemd.target = "sway-session.target";
   programs.starship = {
     enable = true;
     # custom settings
@@ -295,6 +395,28 @@ in
     host = "localhost";
     #acceleration = "cuda";
     #port = 84341;
+  };
+  services.mako = {
+    enable = true;
+    settings = {
+      actions = true;
+      anchor = "top-right";
+      background-color = "#000000";
+      border-color = "#FFFFFF";
+      border-radius = 0;
+      default-timeout = 0;
+      font = "monospace 10";
+      height = 100;
+      width = 300;
+      icons = true;
+      ignore-timeout = false;
+      layer = "top";
+      margin = 10;
+      markup = true;
+
+      # Section example
+      "actionable=true" = { anchor = "top-left"; };
+    };
   };
   services.emacs = {
     enable = true;
@@ -498,6 +620,25 @@ in
     enableInstantMode = true;
     enableZshIntegration = true;
     enableBashIntegration = true;
+  };
+  programs.waybar = {
+    enable = false;
+    settings.main = { modules-right = [ "clock" ]; };
+    # style = "";
+
+  };
+  programs.fuzzel = {
+    enable = true;
+    settings = {
+      main = {
+        #font = userSettings.font + ":size=20";
+        dpi-aware = "no";
+        show-actions = "yes";
+        terminal = "${pkgs.kitty}/bin/kitty";
+      };
+      colors.background = "ffffffff";
+    };
+
   };
   programs.go = {
     enable = true;

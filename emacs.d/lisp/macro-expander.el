@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t -*-
 (define-derived-mode emacs-lisp-macroexpand-mode emacs-lisp-mode
   "Macro Expansion"
   "Major mode for displaying Emacs Lisp macro expansions."

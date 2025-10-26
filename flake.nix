@@ -20,7 +20,6 @@
     , lix
     , rust-overlay
     , hercules-ci-agent
-    , windscribe-bin
     , impermanence
     , nix2container
     , ddnPkg
@@ -74,7 +73,41 @@
         nixgl.overlay
         rust-overlay.overlays.default
       ];
+      # to reuse for non phone hosts and vms
+      sharedModules = [
+        nixos-hardware.nixosModules.lenovo-thinkpad-p52
+        sops-nix.nixosModules.sops
+        lix-module.nixosModules.default
+        #lix-module.overlays.lixFromNixpkgs
+        ./configuration.nix
+        init-freedom.nixosModules.s6-init
+        (import ./overlays)
 
+        nixos-cli.nixosModules.nixos-cli
+        {
+          services.nixos-cli = {
+            enable = true;
+            # Other configuration for nixos-cli
+          };
+        }
+        # make home-manager as a module of nixos
+        # so that home-manager configuration will be deployed automatically when executing `nixos-rebuild switch`
+        home-manager.nixosModules.home-manager
+        {
+          home-manager.useGlobalPkgs = true;
+          home-manager.useUserPackages = true;
+
+          home-manager.sharedModules =
+            [ sops-nix.homeManagerModules.sops nvf.homeManagerModules.default ];
+          home-manager.extraSpecialArgs = {
+            flake-inputs = inputs // { inherit nixpkgsFor; };
+            inherit inputs rycee-nurpkgs system unstable nixgl nvf;
+          };
+          home-manager.backupFileExtension = "hm-backup";
+
+          home-manager.users.xameer = import ./home.nix;
+        }
+      ];
       ddn = ddnPkg.packages.${system}.default;
       nixpkgs_2305 = import
         (fetchTarball
@@ -302,13 +335,10 @@
             guiSupport = false;
           };
           programs.git.enable = true;
+
+          virtualisation.kvm.enable = true;
           virtualisation.vmVariant = {
-            # sharedDirectories = {
-            #   keys = {
-            #     source = "/etc/ssh";
-            #     target = "/etc/ssh";
-            #   };
-            # };
+
             virtualisation.graphics = false;
             # ssh using empty password as root
             services.openssh = {
@@ -320,17 +350,13 @@
                 UsePAM = false;
               };
             };
-            users.mutableUsers = false;
+
             users.users.root.hashedPassword = "";
 
             virtualisation = {
-              memorySize = 4096;
-              cores = 2;
-              # forwardPorts = [{
-              #   from = "host";
-              #   host.port = 22;
-              #   guest.port = 22;
-              # }];
+              memorySize = 8192;
+              cores = 5;
+              #
             };
           };
 
@@ -379,7 +405,7 @@
         };
         # Phone
         droid = nix-on-droid.lib.nixOnDroidConfiguration {
-          modules = [
+          modules = [ sharedModules ] ++ [
             ./nix-on-droid.nix
 
             # list of extra modules for Nix-on-Droid system
@@ -408,50 +434,342 @@
           # set path to home-manager flake
           home-manager-path = home-manager.outPath;
         };
+        # a container for host
 
+        # to test the builds
+        thinkpadTest-vm = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          specialArgs = {
+            inherit inputs system nixgl unstable rycee-nurpkgs nix2container
+              lix-module;
+          };
+          modules = sharedModules ++ [{
+
+            virtualisation.vmVariant = {
+              virtualisation = {
+                docker = {
+                  enable = true;
+                  storageDriver = "overlay2";
+                };
+                # .memorySize and cores define RAM and CPUs, but not disk size.
+                memorySize = 8192;
+                cores = 5;
+                graphics = true;
+                forwardPorts = [{
+                  from = "guest";
+                  guest.address = "10.0.2.15";
+                  guest.port = 80;
+                  host.address = "127.0.0.1";
+                  host.port = 8080;
+                }];
+
+                resolution = {
+                  x = 1280;
+                  y = 1024;
+                };
+
+                # nic vent over for linux bridges for wireless
+                # one netdev user / port few
+                qemu.networkingOptions = [
+                  # forwards connections from the vm localhost to the remote guest.connect with the host's SSH service (port 22)
+                  #by accessing the localhost's port 2222
+                  "-nic user,model=virtio-net-pci,hostfwd=tcp::2222-:22"
+                  "-nic user,model=virtio-net-pci,hostfwd=tcp::8088-:8088"
+                ];
+
+                qemu.options = [
+                  "-drive file=/home/xameer/clone/dot/thinkpad.qcow2,if=virtio,cache=writeback"
+                  "-device virtio-balloon-pci,id=balloon0"
+                  "-enable-kvm"
+                  "-machine type=pc,accel=kvm"
+                  # with tcg it contradics kvm accel, which speed it up
+                  # tcg- a software-based CPU emulator within QEMU, its very slow
+                  "-cpu host,migratable=off"
+                  "-smp cores=5,sockets=1,threads=1"
+                  "-mem-prealloc"
+                  "-object iothread,id=iothread0"
+                  "-device virtio-gpu-pci"
+                  "-device virtio-serial-pci"
+                  # fix for venus
+                  #"-device virtio-vgpu-gl-pci,xres=1920,yres=1080,virglrenderer=yes,venus=off"
+                  "-display gtk"
+                  "-vga virtio"
+                  "-display gtk,zoom-to-fit=false"
+                  # Enable copy/paste
+                  # https://www.kraxel.org/blog/2021/05/qemu-cut-paste/
+                  "-chardev qemu-vdagent,id=ch1,name=vdagent,clipboard=on"
+                  "-display gtk,gl=on"
+                ];
+                sharedDirectories = {
+                  # ssh daemon fails to load , ll copy from host to vm
+                  # keys = {
+                  #   source = "/etc/ssh";
+                  #   target = "/etc/ssh";
+                  #   securityModel =
+                  #     "passthrough"; # preserves ownership and permissions
+                  # };
+                  dconfDir = {
+                    source = "/home/xameer/.config/dconf";
+                    target = "/home/xameer/.config/dconf";
+                    securityModel =
+                      "passthrough"; # preserves ownership and permissions
+                  };
+                  dotDir = {
+                    source = "/home/xameer/clone/dot";
+                    target = "/home/xameer/clone/dot";
+                    securityModel =
+                      "passthrough"; # preserves ownership and permissions
+                  };
+                  authorizedKeys = {
+                    source = "/home/xameer/.ssh";
+                    target = "/home/xameer/.ssh";
+                    securityModel =
+                      "passthrough"; # preserves ownership and permissions
+                  };
+                  homeConf = {
+                    source = "/home/xameer/.config";
+                    target = "/home/xameer/.config";
+                    securityModel =
+                      "passthrough"; # preserves ownership and permissions
+                  };
+                  homeLocal = {
+                    source = "/home/xameer/.local";
+                    target = "/home/xameer/.local";
+                    securityModel =
+                      "passthrough"; # preserves ownership and permissions
+                  };
+                  emacsConfig = {
+                    source = "/home/xameer/.emacs.d";
+                    target = "/home/xameer/.emacs.d";
+                    securityModel =
+                      "passthrough"; # preserves ownership and permissions
+                  };
+                };
+              };
+
+              swapDevices = [{
+                device = "/var/lib/swapfile";
+                size = 8192; # size in MB (8GB)
+              }];
+              nix.settings = {
+                substituters = [
+                  " https://cache.nixos.org ssh://xameer@thinkpad-1:22"
+
+                ];
+                trusted-substituters =
+                  [ "https://cache.nixos.org ssh://xameer@thinkpad-1:22" ];
+              };
+
+              #
+              boot = {
+                # early loading
+                initrd.kernelModules = [
+                  "acpi_cpufreq"
+                  "virtio-input"
+                  "virtio_pci"
+
+                  "virtio_gpu"
+                  "virtio_mmio"
+                  "virtio-blk"
+                  "vfio-pci"
+                ];
+                blacklistedKernelModules = [ "nouveau" "nvidiafb" ];
+                # runtime loading
+                kernelModules = [
+                  "hwmon"
+                  "coretemp"
+                  "vhost_net"
+                  "virtio_balloon"
+                  "kvm"
+                  "nvidia-uvm"
+                  "drm"
+                  "drm_virtio"
+                ];
+                kernelParams = [
+                  "intel_iommu=on"
+                  "iommu=pt"
+                  "vfio-pci.ids=10de:1cbb,10de:0fb9"
+                  "fsck.mode=force"
+                  "fsck.repair=yes"
+                ];
+              };
+
+              services.qemuGuest.enable = true;
+              services.swapspace.enable = true;
+
+              # ssh using empty password as root
+              services.xserver.enable = true;
+              # use with modesettings as a fallback, for problems
+              services.xserver.videoDrivers = [ "virtio" ];
+
+              environment.systemPackages = with pkgs; [
+                mesa
+                zsh
+                wlroots
+                libGL
+                cryptsetup
+                bruteforce-luks
+              ];
+              networking = {
+                interfaces.eth0.useDHCP = true; # For net0 (default)
+                interfaces.eth1.useDHCP = true; # For net1
+
+                # Optional static IP configs per your NAT subnets:
+                # interfaces.eth0.ipv4.addresses = [{ address = "192.168.100.10"; prefixLength = 24; }];
+                # interfaces.eth1.ipv4.addresses = [{ address = "192.168.101.10"; prefixLength = 24; }];
+
+                # Default gateway will come via DHCP, router is host NAT IP on each subnet
+                nameservers = [ "8.8.8.8" "1.1.1.1" ];
+              };
+              # networking.defaultGateway =
+              #   "10.0.2.2"; # Default gateway for QEMU user network
+              # networking.nameservers = [ "8.8.8.8" ]; # Or your preferred DNS
+              # my uuid 54e35868-15c6-407a-a14d-cf7b46b8f48b
+              services.xserver.displayManager.gdm.enable = true;
+              services.xserver.libinput.enable = true;
+              services.xserver.desktopManager.gnome.enable = true;
+              # services.getty = {
+              #   autologinUser = "root";
+              #   autologinOnce = true;
+              # };
+
+              environment.loginShellInit = ''
+                   if [ "$(tty)" = /dev/tty1 ]; then
+                #     # set runtime
+                     export XDG_RUNTIME_DIR="/run/user/$UID"
+                #     # For software rendering fallback in VM
+                     export WLR_RENDERER=pixman
+                #     # Optionally override Mesa driver to swrast for software rendering
+                     export MESA_LOADER_DRIVER_OVERRIDE=swrast
+                #     # Remove indirect GL unless strictly needed
+                      export LIBGL_ALWAYS_INDIRECT=1
+
+                #       #exec dbus-run-session -- gnome-session
+                   fi
+              '';
+
+              environment = {
+                sessionVariables = {
+                  WLR_NO_HARDWARE_CURSORS = "1";
+                  XDG_SESSION_TYPE = "wayland";
+                  WAYLAND_DISPLAY = "wayland-0";
+                  # permitting wlroots to fallback to
+                  #oftware rendering when hardware acceleration is unavailable.
+                  WLR_RENDERER_ALLOW_SOFTWARE = "1";
+
+                  # Custom variable if used in script
+                  __NV_PRIME_RENDER_OFFLOAD = "1";
+                  __NV_PRIME_RENDER_OFFLOAD_PROVIDER = "NVIDIA-G0";
+                  __GLX_VENDOR_LIBRARY_NAME = "nvidia";
+                  __VK_LAYER_NV_optimus = "NVIDIA_only";
+                };
+                variables = {
+                  LIBGL_ALWAYS_SOFTWARE = "1";
+                  LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib:${pkgs.mesa}/lib/dri";
+                  __EGL_VENDOR_LIBRARY_FILENAMES =
+                    "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
+                };
+              };
+
+              systemd.services."getty@tty1".enable = false;
+              systemd.services."autovt@tty1".enable = false;
+              services.dbus.enable = true;
+              services.seatd.enable = true;
+              services.openssh = {
+                enable = true;
+                authorizedKeysInHomedir = true;
+                # Disable password and keyboard-interactive authentication
+                hostKeys = [
+                  {
+                    bits = 4096;
+                    openSSHFormat = true;
+                    path = "/etc/ssh/ssh_host_rsa_key";
+                    rounds = 100;
+                    type = "rsa";
+                  }
+                  {
+                    comment = "root@thinkpad";
+                    path = "/etc/ssh/ssh_host_ed25519_key";
+                    rounds = 100;
+                    type = "ed25519";
+                  }
+                ];
+                # perms for remote login via ssh server for other users only with accepted auth keys
+                settings = {
+                  PasswordAuthentication = false;
+                  KbdInteractiveAuthentication = false;
+                  PermitRootLogin =
+                    "no"; # Optional: disable root login for security
+                };
+              };
+              # virtio drivers
+              #services.nscd.enable = false;
+              #nss modules
+              # for serial port
+              users.defaultUserShell = pkgs.bash;
+              # comment out after chpasswd
+              # users.users.root = {
+              #   initialHashedPassword =
+              #     "$6$fdl2C2xat7uWE0jd$lzGzW1r3dIxE24ewpvMou9hiQ6z23S2eqZ0CnjDjupzTkRS33GtTtYDt1EPHg6j31WZqDSQVDeKloGn1H8zYs.";
+              # };
+              #security.pam.services.swaylock = { };
+              security.polkit.enable = true;
+              systemd.tmpfiles.rules = [
+                "c /dev/dri/card0 0660 root video"
+                "c /dev/dri/renderD128 0660 root video"
+              ];
+
+              # aythkeys for remote logins, on a server etc.
+              # lets fix the local login passwd
+              users.users.xameer = {
+                uid = 1000;
+                isNormalUser = true;
+                #initialPassword = "yourpassword";
+                # hashedPassword =
+                #   "$6$fdl2C2xat7uWE0jd$lzGzW1r3dIxE24ewpvMou9hiQ6z23S2eqZ0CnjDjupzTkRS33GtTtYDt1EPHg6j31WZqDSQVDeKloGn1H8zYs.";
+                home = "/home/xameer";
+                # persistence of systems' hm service
+                linger = true;
+                #shell = pkgs.bash;
+                extraGroups = [ "wheel" "dialout" "tty" "video" "seatd" ];
+                openssh.authorizedKeys.keys =
+
+                  let
+                    authorizedKeys = pkgs.fetchurl {
+                      url = "https://github.com/0xameer.keys";
+                      sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
+                    };
+                  in
+                  pkgs.lib.splitString "\n"
+                    (builtins.readFile authorizedKeys);
+
+              };
+              home-manager.users.xameer = {
+                home.username = "xameer";
+                home.homeDirectory = "/home/xameer";
+                # imports = [
+
+                # ];
+
+                #manual.manpages.enable = false;
+                programs.home-manager.enable = true;
+              };
+
+            };
+          }] ++ [
+            #./sys/disk.nix
+            #./sys/xmonad.nix
+            #./sys/vm-rocker-switch.nix
+          ];
+        };
         # HOST
         thinkpad = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = {
-            inherit inputs system unstable rycee-nurpkgs nix2container
+            inherit inputs system nixgl unstable rycee-nurpkgs nix2container
               lix-module;
           };
-          modules = [
-            nixos-hardware.nixosModules.lenovo-thinkpad-p52
-            sops-nix.nixosModules.sops
-            lix-module.nixosModules.default
-            #lix-module.overlays.lixFromNixpkgs
-            ./configuration.nix
-            init-freedom.nixosModules.s6-init
-            (import ./overlays)
-
-            nixos-cli.nixosModules.nixos-cli
-            {
-              services.nixos-cli = {
-                enable = true;
-                # Other configuration for nixos-cli
-              };
-            }
-            # make home-manager as a module of nixos
-            # so that home-manager configuration will be deployed automatically when executing `nixos-rebuild switch`
-            home-manager.nixosModules.home-manager
-            {
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-
-              home-manager.sharedModules = [
-                sops-nix.homeManagerModules.sops
-                nvf.homeManagerModules.default
-              ];
-              home-manager.extraSpecialArgs = {
-                flake-inputs = inputs // { inherit nixpkgsFor; };
-                inherit inputs rycee-nurpkgs system unstable nixgl nvf;
-              };
-              home-manager.backupFileExtension = "hm-backup";
-
-              home-manager.users.xameer = import ./home.nix;
-            }
-          ];
+          modules = sharedModules;
         };
 
       };
@@ -1094,10 +1412,7 @@
       flake = false;
     };
     talhelper.url = "github:budimanjojo/talhelper";
-    windscribe-bin = {
-      url = "github:itzderock/windscribe-nix"; # Or path:/path/to/local/repo
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+
     init-freedom.url = "github:m-bdf/nixos-init-freedom";
     #nixpkgs-iproute2-ifd.url = "github:nixos/nixpkgs/pull/242453/head";
     #  adblock-unbound = {
