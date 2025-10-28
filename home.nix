@@ -32,7 +32,7 @@ in
     QT_QPA_PLATFORM_PLUGIN_PATH = "${pkgs.qt6.qtbase.outPath}/lib/qt-6/plugins";
     XDG_SESSION_TYPE = "wayland";
     MOZ_ENABLE_WAYLAND = "1";
-    #XDG_CURRENT_DESKTOP = "sway";
+
     # POSTGRES_USER = "postgres";
     # POSTGRES_PASSWORD = "postgres";
     # POSTGRES_HOST = "localhost";
@@ -93,7 +93,7 @@ in
   };
   home.pointerCursor = {
     gtk.enable = true;
-    sway.enable = false;
+    
     x11 = {
       enable = true;
       defaultCursor = "Adwaita";
@@ -307,57 +307,9 @@ in
   #     Restart = "on-failure";
   #   };
   # };
-  wayland.windowManager.sway = {
-    enable = false;
-    checkConfig = false;
-    wrapperFeatures.gtk = true;
-    #input."*".xkb_layout = "us";
-    config = rec {
-      gaps.inner = 10;
-      gaps.outer = config.wayland.windowManager.sway.config.gaps.inner;
-      modifier = "Mod4"; # Use only Mod4, no Shift or Alt combined
-      keybindings = {
-        "${modifier}+Return" = "exec kitty"; # open terminal
-        "${modifier}+d" = "exec dmenu_run"; # open menu
-        "${modifier}+b" = "swaybar"; # show swaybar
-      };
-      # modifier = "Mod4"; # Change from Shift to Mod4 (Super key)
-      # keybindings = pkgs.lib.mkOptionDefault {
-      #   "${modifier}+x" = "kill";
-      #   "${modifier}+n" = "exec ${menu}";
-      #   "${modifier}+C+f" = "exec firefox -p default";
-      #   "${modifier}+c" = ''exec grim -g "$(slurp)" - | wl-copy'';
-      #   "${modifier}+Shift+c" = ''
-      #     exec mkdir -p /home/xameer/Pictures/$(date +%F)
-      #     exec grim -g "$(slurp)" - | tee /home/xameer/Pictures/$(date +%F)/$(date +%H-%M-%S).png
-      #   '';
-      # };
-      bars = [{ "command" = "waybar"; }];
-      menu = "wofi --show run -i";
-      # Use kitty as default terminal
-      terminal = "kitty";
-      startup = [
-        # Launch Firefox on start
-        { command = "firefox"; }
-      ];
-    };
 
-    extraSessionCommands = "export LIBGL_ALWAYS_SOFTWARE=1";
-  };
-  # kanshi systemd service
-  # systemd.user.services.kanshi = {
-  #   #description = "kanshi daemon";
-  #   environment = {
-  #     WAYLAND_DISPLAY = "wayland-1";
-  #     DISPLAY = ":0";
-  #   };
-  #   serviceConfig = {
-  #     Type = "simple";
-  #     ExecStart = "${pkgs.kanshi}/bin/kanshi -c kanshi_config_file";
-  #   };
-  # };
 
-  #wayland.systemd.target = "sway-session.target";
+
   programs.starship = {
     enable = true;
     # custom settings

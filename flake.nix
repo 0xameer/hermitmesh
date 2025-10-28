@@ -719,8 +719,7 @@
               #   initialHashedPassword =
               #     "$6$fdl2C2xat7uWE0jd$lzGzW1r3dIxE24ewpvMou9hiQ6z23S2eqZ0CnjDjupzTkRS33GtTtYDt1EPHg6j31WZqDSQVDeKloGn1H8zYs.";
               # };
-              #security.pam.services.swaylock = { };
-              security.polkit.enable = true;
+              security.polkit.enable = false;
               systemd.tmpfiles.rules = [
                 "c /dev/dri/card0 0660 root video"
                 "c /dev/dri/renderD128 0660 root video"
@@ -764,9 +763,7 @@
 
             };
           }] ++ [
-            #./sys/disk.nix
-            #./sys/xmonad.nix
-            #./sys/vm-rocker-switch.nix
+	  # test-modules
           ];
         };
         # HOST
