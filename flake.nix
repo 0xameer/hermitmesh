@@ -444,6 +444,10 @@
               lix-module;
           };
           modules = sharedModules ++ [{
+            virtualisation.libvirtd.enable = true;
+            # 	    virtualisation.libvirtd.qemu.verbatimConfig = ''
+            #   lock_manager = "lockd"
+            # '';
 
             virtualisation.vmVariant = {
               virtualisation = {
@@ -476,9 +480,12 @@
                   "-nic user,model=virtio-net-pci,hostfwd=tcp::2222-:22"
                   "-nic user,model=virtio-net-pci,hostfwd=tcp::8088-:8088"
                 ];
-
+                # 1st line
+                # QEMU accesses the file at the raw block level and acts as an intermediary.
+                # Inside the QEMU virtual machine, the image is exposed as a block device (for example /dev/vda), which the guest operating system can partition, format, and mount
+                # host simply opens and reads/writes the image file for QEMU’s I/O. Unless you separately mount the image on the host (which you should not do concurrently), the file is NEVER mounted on the host as a filesystem.
                 qemu.options = [
-                  "-drive file=/home/xameer/clone/dot/thinkpad.qcow2,if=virtio,cache=writeback"
+                  "-drive file=/home/xameer/clone/dot/thinkpad.qcow2,if=virtio,cache=writeback,locking=on,discard=on"
                   "-device virtio-balloon-pci,id=balloon0"
                   "-enable-kvm"
                   "-machine type=pc,accel=kvm"

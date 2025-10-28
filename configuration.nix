@@ -148,6 +148,31 @@
     LC_TELEPHONE = "en_IN";
     LC_TIME = "en_IN";
   };
+  programs.nbd.enable = true;
+  # no concurrent or auto mounting of qcow for data consitency,intergrity amd  metadata
+  virtualisation = {
+    libvirtd = {
+      enable = true;
+      qemu.vhostUserPackages = with pkgs; [ virtiofsd ];
+      # none of these re block devices
+      qemu.verbatimConfig = ''
+        cgroup_device_acl = [
+          "/dev/null"
+          "/dev/full"
+          "/dev/zero"
+          "/dev/random"
+          "/dev/urandom"
+          "/dev/ptmx"
+          "/dev/kvm"
+          "/dev/net/tun"
+        ]
+      '';
+
+    };
+  };
+
+  # Add Virt-Manager makes simpler to explore actual configs.
+  programs.virt-manager.enable = true;
 
   programs.dconf = {
     enable = true;
@@ -436,7 +461,8 @@
     isNormalUser = true;
     shell = lib.mkForce pkgs.zsh;
     description = "xameer";
-    extraGroups = [ "networkmanager" "wheel" "video" ];
+    extraGroups =
+      [ "networkmanager" "wheel" "video" "libvirtd" "libvirt" "qemu-libvirtd" ];
 
     packages = with pkgs;
       [
@@ -618,7 +644,7 @@
       };
     };
   };
-  programs.nbd.enable = true;
+  #  programs.nbd.enable = true;
   programs.sway = {
     enable = false;
     wrapperFeatures = {
@@ -832,17 +858,16 @@
     # '';
   };
   networking.defaultGateway = "10.168.146.157";
-  networking.bridges.br0.interfaces = [ "wlp0s20f3" ];
+  # my router/mobile  doesnt allow bridge enslaving
+  # networking.bridges.br0.interfaces = [ "wlp0s20f3" ];
 
-  networking.interfaces.br0 = {
-    useDHCP = false; # Since you want static IP
-    ipv4.addresses = [{
-      address = "10.168.146.51";
-      prefixLength = 24;
-    }];
-  };
-
-  #networking.firewall.enable = false;  # adjust according to security needs
+  # networking.interfaces.br0 = {
+  #   useDHCP = false; # Since you want static IP
+  #   ipv4.addresses = [{
+  #     address = "10.168.146.51";
+  #     prefixLength = 24;
+  #   }];
+  # };
 
   services.pixiecore = {
     enable = true;
@@ -885,7 +910,7 @@
       internalInterfaces = [ "vnet0" "vnet1" ]; # QEMU virtual NIC interfaces
       externalInterface = "wlp0s20f3"; # Host wireless interface
     };
-
+    # interface nic nridge vnet0
     firewall = {
       enable = true;
       allowPing = true;

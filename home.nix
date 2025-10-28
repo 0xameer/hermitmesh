@@ -5,6 +5,15 @@ let
   modifier = "Mod4";
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
   isGuest = config.services.qemuGuest.enable or false;
+  myQemu = final: prev: {
+  qemu = prev.qemu.overrideAttrs (o: {
+    patches = o.patches ++ [ (prev.fetchpatch {
+      name = "qemu-9p-performance-fix.patch";
+      url = "https://gitlab.com/lheckemann/qemu/-/commit/ca8c4a95a320dba9854c3fd4159ff4f52613311f.patch";
+      sha256 = "sha256-9jYpGmD28yJGZU4zlae9BL4uU3iukWdPWpSkgHHvOxI=";
+    }) ];
+  });
+};
 in
 {
 
