@@ -1,4 +1,4 @@
-{...}: {
+{ ... }: {
   plugins = {
     cmp = {
       enable = true;
@@ -26,11 +26,11 @@
             '';
         };
         sources = [
-          {name = "nvim_lua";}
-          {name = "nvim_lsp";}
-          {name = "path";}
-          {name = "luasnip";}
-          {name = "buffer";}
+          { name = "nvim_lua"; }
+          { name = "nvim_lsp"; }
+          { name = "path"; }
+          { name = "luasnip"; }
+          { name = "buffer"; }
         ];
         window.documentation.border = [
           "╭"
@@ -52,7 +52,7 @@
   };
   extraConfigLua =
     /*
-    lua
+      lua
     */
     ''
       -- Extra options for cmp-cmdline setup

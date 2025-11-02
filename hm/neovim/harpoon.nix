@@ -1,8 +1,8 @@
-{pkgs, ...}: {
+{ pkgs, ... }: {
   plugins.harpoon.enable = true; # The name, is the harpoon-maker-agen
   extraConfigLua =
     /*
-    lua
+      lua
     */
     ''
       -- Primeagen Harpoon config

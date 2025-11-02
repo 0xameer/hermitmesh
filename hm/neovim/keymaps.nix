@@ -1,4 +1,4 @@
-{pkgs, ...}: {
+{ pkgs, ... }: {
   keymaps = [
     {
       key = "<leader>pv";
@@ -117,7 +117,7 @@
     }
     {
       key = "<leader>y";
-      mode = ["n" "v"];
+      mode = [ "n" "v" ];
       action = "\"+y";
       options = {
         silent = true;
@@ -197,7 +197,7 @@
     }
     {
       key = "<leader>mp";
-      mode = ["n" "v"];
+      mode = [ "n" "v" ];
       action = ":lua _G.format_with_conform()<CR>";
       options = {
         silent = true;

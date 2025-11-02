@@ -6,37 +6,11 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs =
-    inputs@{ self
-    , nixpkgs
-    , nixos-cli
-    , sops-nix
-    , nixos-hardware
-    , opsops
-    , arion
-    , mvn2nix
-    , lix-module
-    , nvf
-    , lix
-    , rust-overlay
-    , hercules-ci-agent
-    , impermanence
-    , nix2container
-    , ddnPkg
-    , init-freedom
-    , home-manager
-    , nur
-    , fenix
-    , nix-on-droid
-    , emacs-overlay
-    , pre-commit-hooks
-    , nixgl
-    , rycee-nurpkgs
-    , nixpkgs-unstable
-    , devshell
-    , devenv
-    , ...
-    }:
+  outputs = inputs@{ self, nixpkgs, nixos-cli, sops-nix, nixos-hardware, opsops
+    , arion, mvn2nix, lix-module, nvf, lix, rust-overlay, hercules-ci-agent
+    , impermanence, nix2container, ddnPkg, init-freedom, home-manager, nur
+    , fenix, nix-on-droid, emacs-overlay, pre-commit-hooks, nixgl, rycee-nurpkgs
+    , nixpkgs-unstable, devshell, devenv, ... }:
     let
       system = "x86_64-linux";
       inherit (nixpkgs.lib) genAttrs replaceStrings;
@@ -109,10 +83,8 @@
         }
       ];
       ddn = ddnPkg.packages.${system}.default;
-      nixpkgs_2305 = import
-        (fetchTarball
-          "https://github.com/NixOS/nixpkgs/archive/refs/tags/23.05.tar.gz")
-        { };
+      nixpkgs_2305 = import (fetchTarball
+        "https://github.com/NixOS/nixpkgs/archive/refs/tags/23.05.tar.gz") { };
       nixpkgsFor = forAllSystems (system:
         import nixpkgs {
           inherit system;
@@ -124,7 +96,7 @@
       inherit (inputs.nixpkgs.lib) nixosSystem;
       pkgs = import nixpkgs {
         inherit system;
-
+	 config.nvidia.acceptLicense = true;
         config.allowUnfree = true;
         config.allowBroken = true;
         permittedInsecurePackages = [ "python3.12-apache-airflow-2.7.3" ];
@@ -150,8 +122,7 @@
         arch = "x86_64";
       };
 
-    in
-    {
+    in {
       # a lot of inline code , need be modularised later
       # \u276f nix run -L .\#checks.x86_64-linux.test.driverInteractive
       # later
@@ -208,8 +179,7 @@
             hash = "sha256-Fh9hWQWgY4g+Cu/0iER4cXAMvCc0JNiDwGCPa+V/FvA=";
             finalImageTag = "1.27.4-alpine";
           };
-        in
-        {
+        in {
 
           # # Make VM output to the terminal instead of a separate window
           # virtualisation.vmVariant.virtualisation.graphics = false;
@@ -356,7 +326,10 @@
             virtualisation = {
               memorySize = 8192;
               cores = 5;
-              #
+              #useNixStoreImage = true;
+              # build is slow for ipxe boot
+              useBootLoader = false;
+              directBoot.enable = true;
             };
           };
 
@@ -443,6 +416,20 @@
             inherit inputs system nixgl unstable rycee-nurpkgs nix2container
               lix-module;
           };
+          #add to ssh.nix
+          # matchBlocks = {
+          # "github.com" = {
+          #     extraOptions.IdentityFile = "~/.ssh/github";
+          #   };
+          #   "*" = {
+          #     identityFile = [ "~/.ssh/bemeurer" "~/.ssh/yubikey_rsa.pub" ];
+          #     extraOptions = {
+          #       IdentitiesOnly = "yes";
+          #       IdentityAgent = "/run/user/${toString config.home.uid}/gnupg/S.gpg-agent.ssh";
+          #     };
+          #   };
+          # };
+          #end 
           modules = sharedModules ++ [{
             virtualisation.libvirtd.enable = true;
             # 	    virtualisation.libvirtd.qemu.verbatimConfig = ''
@@ -459,6 +446,7 @@
                 memorySize = 8192;
                 cores = 5;
                 graphics = true;
+
                 forwardPorts = [{
                   from = "guest";
                   guest.address = "10.0.2.15";
@@ -471,7 +459,20 @@
                   x = 1280;
                   y = 1024;
                 };
+                # complicates locking
+                # qemu.drives = nixpkgs.lib.mkAfter [{
+                #   name = "drive1";
+                #   file = "/home/xameer/clone/dot/thinkpad.qcow2";
+                #   driveExtraOpts = {
+                #     cache = "writeback";
+                #     "if" = "virtio";
+                #     #readonly = "on";
+                #     #cache = "writeback";
 
+                #     # sets if=virtio on -drive
+                #   };
+
+                # }];
                 # nic vent over for linux bridges for wireless
                 # one netdev user / port few
                 qemu.networkingOptions = [
@@ -485,7 +486,10 @@
                 # Inside the QEMU virtual machine, the image is exposed as a block device (for example /dev/vda), which the guest operating system can partition, format, and mount
                 # host simply opens and reads/writes the image file for QEMU’s I/O. Unless you separately mount the image on the host (which you should not do concurrently), the file is NEVER mounted on the host as a filesystem.
                 qemu.options = [
-                  "-drive file=/home/xameer/clone/dot/thinkpad.qcow2,if=virtio,cache=writeback,locking=on,discard=on"
+                  # bad line created a write lock dont ever use it, without overlay, even with ooverly
+                  #shared writelock ll cause inconsistencies on concurrent write
+                  #"-drive file=./run-thinkpad-vm.qcow2,format=qcow2,cache=writeback,discard=unmap,if=virtio,index=2,id=drive0"
+                  # "-device virtio-blk-pci,addr=0x4.0,id=virtio-disk0,drive=drive0 "
                   "-device virtio-balloon-pci,id=balloon0"
                   "-enable-kvm"
                   "-machine type=pc,accel=kvm"
@@ -632,7 +636,8 @@
               #   "10.0.2.2"; # Default gateway for QEMU user network
               # networking.nameservers = [ "8.8.8.8" ]; # Or your preferred DNS
               # my uuid 54e35868-15c6-407a-a14d-cf7b46b8f48b
-              services.xserver.displayManager.gdm.enable = true;
+              services.xserver.displayManager.gdm.enable = false;
+              services.xserver.displayManager.sddm.enable = true;
               services.xserver.libinput.enable = true;
               services.xserver.desktopManager.gnome.enable = true;
               # services.getty = {
@@ -642,8 +647,8 @@
 
               environment.loginShellInit = ''
                    if [ "$(tty)" = /dev/tty1 ]; then
-                #     # set runtime
-                     export XDG_RUNTIME_DIR="/run/user/$UID"
+                #     # set runtime TEST RUNTIME DIR 
+                #     export XDG_RUNTIME_DIR="/run/user/$UID"
                 #     # For software rendering fallback in VM
                      export WLR_RENDERER=pixman
                 #     # Optionally override Mesa driver to swrast for software rendering
@@ -719,7 +724,7 @@
               #   initialHashedPassword =
               #     "$6$fdl2C2xat7uWE0jd$lzGzW1r3dIxE24ewpvMou9hiQ6z23S2eqZ0CnjDjupzTkRS33GtTtYDt1EPHg6j31WZqDSQVDeKloGn1H8zYs.";
               # };
-              security.polkit.enable = false;
+              #security.polkit.enable = false;
               systemd.tmpfiles.rules = [
                 "c /dev/dri/card0 0660 root video"
                 "c /dev/dri/renderD128 0660 root video"
@@ -745,9 +750,8 @@
                       url = "https://github.com/0xameer.keys";
                       sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
                     };
-                  in
-                  pkgs.lib.splitString "\n"
-                    (builtins.readFile authorizedKeys);
+                  in pkgs.lib.splitString "\n"
+                  (builtins.readFile authorizedKeys);
 
               };
               home-manager.users.xameer = {
@@ -763,7 +767,7 @@
 
             };
           }] ++ [
-	  # test-modules
+            # test-modules
           ];
         };
         # HOST
@@ -845,8 +849,7 @@
             cargo
           ];
 
-        in
-        {
+        in {
 
           # build OS shell, nocc no nixpkgs used here
           dot = pkgs.mkShellNoCC {
@@ -875,7 +878,7 @@
                 if test $(uname -s) == "Darwin"; then
                   nix build "./#darwinConfigurations.$(hostname | cut -f1 -d'.').system"
                   ./result/sw/bin/darwin-rebuild switch --flake .
-                fi
+                  fi
               '')
 
             ];
@@ -1042,30 +1045,30 @@
                 };
               };
               enterShell = ''
-                                export SPARK_HOME=${pkgs.spark}
-                                export JAVA_HOME=${pkgs.openjdk}
-                                export PYTHONPATH=$SPARK_HOME/python:$SPARK_HOME/python/build:$PYTHONPATH
-                                export SPARK_DAEMON_JAVA_OPTS="-Dspark.eventLog.enabled=true -Dspark.history.fs.logDirectory=$sparkHistoryDir -Dspark.history.provider=org.apache.spark.deploy.history.FsHistoryProvider -Dspark.history.fs.cleaner.enabled=true -Dspark.history.fs.cleaner.interval=2d"
+                export SPARK_HOME=${pkgs.spark}
+                export JAVA_HOME=${pkgs.openjdk}
+                export PYTHONPATH=$SPARK_HOME/python:$SPARK_HOME/python/build:$PYTHONPATH
+                export SPARK_DAEMON_JAVA_OPTS="-Dspark.eventLog.enabled=true -Dspark.history.fs.logDirectory=$sparkHistoryDir -Dspark.history.provider=org.apache.spark.deploy.history.FsHistoryProvider -Dspark.history.fs.cleaner.enabled=true -Dspark.history.fs.cleaner.interval=2d"
                 export SPARK_HISTORY_OPTS="-Dspark.eventLog.enabled=true -Dspark.history.fs.logDirectory=$sparkHistoryDir -Dspark.history.provider=org.apache.spark.deploy.history.FsHistoryProvider -Dspark.history.fs.cleaner.enabled=true -Dspark.history.fs.cleaner.interval=2d"
-                                export HADOOP_HOME=${pkgs.spark}/opt/hadoop
-                                export PATH=$PATH:$JAVA_HOME/bin:$SPARK_HOME/bin:$HADOOP_HOME/bin:$HADOOP_HOME/sbin
-                                export HADOOP_OPTS="$HADOOP_OPTS -Djava.library.path=$HADOOP_HOME/lib/native"
-                                export HADOOP_COMMON_LIB_NATIVE_DIR="$HADOOP_HOME/lib/native/"
-                                export SPARK_MASTER_HOST="thinkpad"
-                                export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${
-                                  pkgs.lib.makeLibraryPath [
-                                    pkgs.spark
-                                    pkgs.openjdk
-                                    pkgs.hadoop
-                                    pkgs.zlib
-                                    pkgs.openssl
-                                  ]
-                                };
-                                     #   export
-                                     #   PIP_PREFIX=$(pwd)/_build/pip_packages #Dir where built packages are stored
-                                     # export PYTHONPATH="$PIP_PREFIX/${pkgs.python3.sitePackages}:$PYTHONPATH"
-                                     # export PATH="$PIP_PREFIX/bin:$PATH"
-                                     # unset SOURCE_DATE_EPOCH
+                export HADOOP_HOME=${pkgs.spark}/opt/hadoop
+                export PATH=$PATH:$JAVA_HOME/bin:$SPARK_HOME/bin:$HADOOP_HOME/bin:$HADOOP_HOME/sbin
+                export HADOOP_OPTS="$HADOOP_OPTS -Djava.library.path=$HADOOP_HOME/lib/native"
+                export HADOOP_COMMON_LIB_NATIVE_DIR="$HADOOP_HOME/lib/native/"
+                export SPARK_MASTER_HOST="thinkpad"
+                export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${
+                  pkgs.lib.makeLibraryPath [
+                    pkgs.spark
+                    pkgs.openjdk
+                    pkgs.hadoop
+                    pkgs.zlib
+                    pkgs.openssl
+                  ]
+                };
+                #   export
+                #   PIP_PREFIX=$(pwd)/_build/pip_packages #Dir where built packages are stored
+                # export PYTHONPATH="$PIP_PREFIX/${pkgs.python3.sitePackages}:$PYTHONPATH"
+                # export PATH="$PIP_PREFIX/bin:$PATH"
+                # unset SOURCE_DATE_EPOCH
 
               '';
 
@@ -1195,22 +1198,23 @@
               # loading of direnv doesn't complete with this
               # for  cabal install --enable-profiling
               enterShell = ''
-                export STACK_HOME=${pkgs.stack}/bin/stack
-                export PKG_CONFIG_PATH="${pkgs.zlib}/lib/pkgconfig:"${pkgs.haskellPackages.zlib}/lib/pkgconfig":${pkgs.gmp}/lib/pkgconfig:${pkgs.ncurses}/lib/pkgconfig";
-                export C_INCLUDE_PATH="${pkgs.zlib}/include:${pkgs.gmp}/include:${pkgs.ncurses}/include";
-                export  LIBRARY_PATH="${pkgs.zlib}/lib:${pkgs.gmp}/lib:${pkgs.ncurses}/lib:${pkgs.libz}/lib:$LIBRARY_PATH";
+                  export STACK_HOME = ${pkgs.stack}/bin/stack
+                  export
+                  PKG_CONFIG_PATH="${pkgs.zlib}/lib/pkgconfig:"${pkgs.haskellPackages.zlib}/lib/pkgconfig":${pkgs.gmp}/lib/pkgconfig:${pkgs.ncurses}/lib/pkgconfig";
+                export C_INCLUDE_PATH = "${pkgs.zlib}/include:${pkgs.gmp}/include:${pkgs.ncurses}/include";
+                export  LIBRARY_PATH = "${pkgs.zlib}/lib:${pkgs.gmp}/lib:${pkgs.ncurses}/lib:${pkgs.libz}/lib:$LIBRARY_PATH";
 
-                 export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${
-                   pkgs.lib.makeLibraryPath [
-                     pkgs.pkg-config
-                     pkgs.binutils
-                     pkgs.gmp
-                     pkgs.libz
-                     pkgs.ncurses
-                     pkgs.zlib
-                     pkgs.openssl
-                   ]
-                 };
+                export LD_LIBRARY_PATH = $LD_LIBRARY_PATH:$ {
+                  pkgs.lib.makeLibraryPath [
+                  pkgs.pkg-config
+                  pkgs.binutils
+                  pkgs.gmp
+                  pkgs.libz
+                  pkgs.ncurses
+                  pkgs.zlib
+                  pkgs.openssl
+                  ]
+                  };
 
               '';
             }];
@@ -1267,10 +1271,10 @@
               scripts.test-cli-integration.exec = ''
                 # Build the CLI for integration tests
                 cargo build --release
-                export PATH="$PWD/target/release:$PATH"
+                export PATH = "$PWD/target/release:$PATH"
 
-                # Run CLI integration tests
-                bash tests/cli-integration.sh
+                  # Run CLI integration tests
+                  bash tests/cli-integration.sh
               '';
 
               processes = { backend.exec = "cargo watch -x run"; };
@@ -1322,33 +1326,31 @@
               #enterTest = "";
             }];
           };
-          wasmShell = pkgs.mkShell.override
-            {
-              #getting compiler with c codegen support see also for ghcjs
-              # pkgsCross.ghcjs.stdenv.targetPlatform
-              # or simply haskell.compiler.ghcjs
-              stdenv = pkgs.stdenvAdapters.useMoldLinker pkgs.clangStdenv;
-            }
-            {
-              packages = with pkgs;
-                [
-                  bashInteractive
-                  zsh
-                  hut
-                  zlib
-                  cargo-c
-                  rust-cbindgen
-                  wasm-pack
-                  llvmPackages.bintools-unwrapped
-                  #llvmPkgs.lldClang.bintools
+          wasmShell = pkgs.mkShell.override {
+            #getting compiler with c codegen support see also for ghcjs
+            # pkgsCross.ghcjs.stdenv.targetPlatform
+            # or simply haskell.compiler.ghcjs
+            stdenv = pkgs.stdenvAdapters.useMoldLinker pkgs.clangStdenv;
+          } {
+            packages = with pkgs;
+              [
+                bashInteractive
+                zsh
+                hut
+                zlib
+                cargo-c
+                rust-cbindgen
+                wasm-pack
+                llvmPackages.bintools-unwrapped
+                #llvmPkgs.lldClang.bintools
 
-                ] ++ [ rustProfile ];
-              LD_LIBRARY_PATH = "$LD_LIBRARY_PATH:${
+              ] ++ [ rustProfile ];
+            LD_LIBRARY_PATH = "$LD_LIBRARY_PATH:${
                 builtins.toString (pkgs.lib.makeLibraryPath neededPkgs)
               }";
-              RUSTC_LINKER = "${pkgs.llvmPackages.clangUseLLVM}/bin/clang";
-              RUSTFLAGS = "-C linker=wasm-ld";
-            };
+            RUSTC_LINKER = "${pkgs.llvmPackages.clangUseLLVM}/bin/clang";
+            RUSTFLAGS = "-C linker=wasm-ld";
+          };
           # hooks re configured to work with emacs only not in term
           default = devenv.lib.mkShell {
             inherit inputs pkgs;

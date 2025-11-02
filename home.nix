@@ -6,14 +6,16 @@ let
   # remote = ["git@github.com:carnotweat/*" "git@git.sr.ht:~carnotweat/*" "git@gitlab.com:xameer/*"];
   isGuest = config.services.qemuGuest.enable or false;
   myQemu = final: prev: {
-  qemu = prev.qemu.overrideAttrs (o: {
-    patches = o.patches ++ [ (prev.fetchpatch {
-      name = "qemu-9p-performance-fix.patch";
-      url = "https://gitlab.com/lheckemann/qemu/-/commit/ca8c4a95a320dba9854c3fd4159ff4f52613311f.patch";
-      sha256 = "sha256-9jYpGmD28yJGZU4zlae9BL4uU3iukWdPWpSkgHHvOxI=";
-    }) ];
-  });
-};
+    qemu = prev.qemu.overrideAttrs (o: {
+      patches = o.patches ++ [
+        (prev.fetchpatch {
+          name = "qemu-9p-performance-fix.patch";
+          url = "https://gitlab.com/lheckemann/qemu/-/commit/ca8c4a95a320dba9854c3fd4159ff4f52613311f.patch";
+          sha256 = "sha256-9jYpGmD28yJGZU4zlae9BL4uU3iukWdPWpSkgHHvOxI=";
+        })
+      ];
+    });
+  };
 in
 {
 
@@ -24,14 +26,20 @@ in
     inputs.sops-nix.homeManagerModules.sops
     #neovim-flake.nixosModules.hm
   ];
+  
+
   home.sessionVariables = rec {
+    QT_QPA_PLATFORM = "wayland;xcb";
+    GDK_BACKEND = "wayland,x11";
+    MOZ_ENABLE_WAYLAND = "1"; # Firefox and Thunderbird
+    XDG_SESSION_TYPE = "wayland";
     SHELL = lib.mkForce "zsh";
     EDITOR = "${pkgs.emacs-nox}/bin/emacsclient -nw -a \\ \\";
     GIT_EDITOR = EDITOR;
     VISUAL = "${pkgs.emacs-nox}/bin/emacs-30.1 -cna \\ \\";
     QT_QPA_PLATFORM_PLUGIN_PATH = "${pkgs.qt6.qtbase.outPath}/lib/qt-6/plugins";
-    XDG_SESSION_TYPE = "wayland";
-    MOZ_ENABLE_WAYLAND = "1";
+    
+
 
     # POSTGRES_USER = "postgres";
     # POSTGRES_PASSWORD = "postgres";
@@ -63,24 +71,11 @@ in
   };
   xsession = {
     enable = true;
-    #initExtra = extra + polybarOpts;
-    #    windowManager.xmonad = {
-    #   enable = true;
-    #   enableContribAndExtras = true;
-    #   extraPackages = hp: [
-    #     hp.dbus
-    #     hp.monad-logger
-    #   ];
-    #   config = ./config.hs;
-    # };
-    #command = "";
-    # let
-    #   xmonad = pkgs.xmonad-with-packages.override {
-    #     packages = self: [ self.xmonad-contrib self.taffybar ];
-    #   };
-    # in
-    # "${xmonad}/bin/xmonad";
-
+    # wayland doesn't use initrc, even on fallback to x1, but greetd does
+    # initExtra = ''
+    #   export QT_QPA_PLATFORM=wayland
+    #   export MOZ_ENABLE_WAYLAND=1
+    # '';
   };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
@@ -93,7 +88,7 @@ in
   };
   home.pointerCursor = {
     gtk.enable = true;
-    
+
     x11 = {
       enable = true;
       defaultCursor = "Adwaita";
@@ -109,6 +104,10 @@ in
     settings = {
       "org/gnome/desktop/session" = {
         idle-delay = 0; # Disable screen blanking timeout
+      };
+      "org/gnome/desktop/default-applications/terminal" = {
+        exec = "kitty";
+        "exec-arg" = "-e";
       };
       "org/gnome/desktop/screensaver" = {
         lock-enabled = false; # Disable screen lock
@@ -575,7 +574,7 @@ in
   #   enable = true;
   #   hooks = {preNew = "mbsync --all";  };
   # };
-  # some utils.py breaks on gdm session
+
   programs.thefuck = {
     enable = false;
     enableInstantMode = true;

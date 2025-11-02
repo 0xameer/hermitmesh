@@ -82,7 +82,7 @@
           haskell = {
             enable = true;
             lsp.enable = true;
-                    };
+          };
           nix.enable = true;
           markdown.enable = true;
           java.enable = false;

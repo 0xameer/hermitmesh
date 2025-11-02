@@ -1,15 +1,6 @@
 # # wtf - its not a nixos module
 ## vm says hello
-{ inputs
-, sops
-, nixgl
-, unstable
-, lib
-, config
-, lix-module
-, pkgs
-, callPackage
-, ...
+{ inputs, sops, nixgl, unstable, lib, config, lix-module, pkgs, callPackage, ...
 }:
 
 {
@@ -25,31 +16,26 @@
     # ./sys/postgres.nix
     #./sys/battery.nix
     #./sys/syncthing-ci.nix
+    ./sys/display.nix
     inputs.nixos-hardware.nixosModules.lenovo-thinkpad-p52
     inputs.nixos-hardware.nixosModules.common-gpu-nvidia
     #inputs.windscribe-bin.nixosModules.default # Import the module
   ];
 
   # Bootloader
-  boot.kernelParams = [
-    #ipv6.disable = true;
-    "nvidia-drm-modeset=1"
-  ];
+  # boot.kernelParams = [
+  #   #ipv6.disable = true;
+  #   #"nvidia-drm-modeset=1"
+  # ];
 
-  #boot.loader.systemd-boot.netbootxyz.enable = true;
+  boot.extraModprobeConfig = ''
+    options nbd max_part=16
+  '';
+
   boot.kernel.sysctl = {
     "net.ipv4.ip_forward" = "1";
     "net.ipv6.conf.all.forwarding" = "1";
   };
-
-  # boot.blacklistedKernelModules =
-  #   [ "noveau" "nvidiafb" "nvidia-drm" "nvidia-uvm" "nvidia-modset" ];
-  # test
-  # boot.initrd.kernelModules = [
-  #   "usbhid"
-  #   "xhci_pci"
-  #   "ehci_pci"
-  # ];
 
   boot.kernelModules = [
     # "kvm-intel"
@@ -79,17 +65,15 @@
   #     Use flakes as much as possible as apparently they do a better job at caching
   #     While offline make use of --no-build-nix if there is a problem to disables building a new Nix
   # to be used with vm
-  nix.sshServe =
-    let
-      myKeys = pkgs.fetchurl {
-        url = "https://github.com/0xameer.keys";
-        sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
-      };
-    in
-    {
-      enable = true;
-      keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
+  nix.sshServe = let
+    myKeys = pkgs.fetchurl {
+      url = "https://github.com/0xameer.keys";
+      sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
     };
+  in {
+    enable = true;
+    keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
+  };
 
   nix.settings = {
     #use-xdg-base-directories = true;
@@ -117,8 +101,9 @@
   #networking.resolvconf.dnsExtensionMechanism = false;
   networking.hostName = "thinkpad"; # Define your hostname.
   networking.wireless = { enable = false; };
-
+  #fine 
   networking.networkmanager.enable = true;
+      systemd.network.wait-online.enable = false;
   #  services.wg-netmanager.enable = true;
   #networking.nameservers = [ "8.8.8.8" "9.9.9.9" ];
   time.timeZone = "Asia/Kolkata";
@@ -148,7 +133,7 @@
     LC_TELEPHONE = "en_IN";
     LC_TIME = "en_IN";
   };
-  programs.nbd.enable = true;
+
   # no concurrent or auto mounting of qcow for data consitency,intergrity amd  metadata
   virtualisation = {
     libvirtd = {
@@ -190,6 +175,7 @@
     # };
   };
   # Enable the X11 windowing system.
+
   #security.pki.certificateFiles = [ "/etc/ssl/localcerts/mkcert-rootCA.pem" ];
   security.acme = {
     acceptTerms = true;
@@ -276,21 +262,6 @@
     };
   };
 
-  # systemd.services.hoogle-server = {
-  #   description = "Hoogle Server";
-  #   after = [ "network.target" ];
-  #   wantedBy = [ "multi-user.target" ];
-  #   serviceConfig = {
-  #     ExecStart =
-  #       "${pkgs.haskellPackages.hoogle}/bin/hoogle server --port=8080";
-  #     Restart = "always";
-  #     RestartSec = "5s";
-  #     Type = "simple";
-  #     User = "xameer"; # replace with your user
-  #   };
-  #   enable = true;
-  # };
-
   #Add Tailscale to your active programs.
   #  UDP-GRO-Forwarding
   # google who?
@@ -334,90 +305,35 @@
   # };
 
   # Enable th  GNOME Desktop Environment
-  # xWayland support for x11 apps.
-  programs.niri.enable = false;
 
-  #services.displayManager = {
-  #         defaultSession = "gdm+leftwm";
-  #         session = [
-  #           {
-  #             manage = "window";
-  #             name = "leftwm";
-  #             start = ''
-  #               start = ''
-  #                leftwm &
-  #               waitPID=$!
-  #             '';
-  #           }
-  #           {
-  #             manage = "window";
-  #             name = "xmonad";
-  #             start = ''
-  #               xmonad &
-  #               waitPID=$!
-  #             '';
-  #           }
-  #         ];
-  #         ...
-  # };
-  services.xserver.enable = true;
-  programs.xwayland.enable = true;
-  services.xserver.displayManager = {
-    gdm = {
+  services = {
+    xserver = {
       enable = true;
-      wayland = true;
+      videoDrivers = [ "nvidia" "modesetting" ];
+
+      # ✅ Use GNOME with GDM (best for NVIDIA)
+      displayManager.gdm.enable = true;
+      displayManager.gdm.wayland = true;
+      desktopManager.gnome.enable = true;
     };
   };
-  services.xserver.desktopManager.gnome.enable = true;
+  programs.xwayland.enable = true;
+
 
   # askpass and zsh
 
   services.xserver = {
     layout = "us";
     xkbVariant = "";
-    videoDrivers = [ "nvidia" "intel" "modesetting" ];
-  };
-  xdg.portal = {
-    enable = true;
-    wlr.enable = true;
-
 
   };
 
-  hardware.nvidia = {
-    package = config.boot.kernelPackages.nvidiaPackages.stable;
-    open = false;
-    #nvdiaSettings = true;
-    modesetting.enable = lib.mkDefault true;
-    prime = {
-      offload.enable = true; # or sync.enable = true
-      intelBusId = "PCI:0:2:0";
-      nvidiaBusId = "PCI:1:0:0";
-    };
-  };
-  hardware.opengl = {
-    enable = true;
-    # try with nixgl
-    package = pkgs.mesa;
-    # includes software rendering drivers like swrast
-    extraPackages = with pkgs; [ libvdpau-va-gl ];
-
-  };
   hardware.graphics.extraPackages = with pkgs;
     [
       intel-media-driver
-      # NVIDIA is enabled by the NixOS NVIDIA hardware module.
+
     ];
 
-  # hardware.nvidia.prime = {
-  #   sync.enable = true;
-  #   offload = {
-  #     enable = false;
-  #     #enableOffloadCmed = false;
-  #   };
-  #   intelBusId = "PCI:0:2:0";
-  #   nvidiaBusId = "PCI:1:0:0";
-  # };
   hardware.graphics.enable = true;
   hardware.pulseaudio.enable = false;
   security.rtkit.enable = true;
@@ -475,6 +391,7 @@
   nixpkgs.config = {
     allowUnfree = true;
     #cudaSupport = true;
+    nvidia.acceptLicense = true;    
     permittedInsecurePackages =
       [ "python3.12-apache-airflow-2.7.3" "jitsi-meet-1.0.8043" ];
     # set true for building non- x86_64-lunux pkgs
@@ -527,15 +444,13 @@
     tali # poker game
     totem # video player
   ]);
-  environment.shellInit =
-    let
-      allDicts = pkgs.buildEnv {
-        name = "all-dictionaries";
-        paths = builtins.attrValues pkgs.aspellDicts;
-        pathsToLink = [ "/lib" ];
-      };
-    in
-    ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+  environment.shellInit = let
+    allDicts = pkgs.buildEnv {
+      name = "all-dictionaries";
+      paths = builtins.attrValues pkgs.aspellDicts;
+      pathsToLink = [ "/lib" ];
+    };
+  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
   environment.etc."ssl/certs/mozilla.crt" = {
     source = pkgs.fetchurl {
       url = "http://curl.haxx.se/ca/cacert.pem";
@@ -554,7 +469,7 @@
   '';
   environment.localBinInPath = true;
   environment.sessionVariables = {
-    XDG_RUNTIME_DIR = "/run/user/${toString config.users.users.xameer.uid}";
+   
 
   };
 
@@ -635,9 +550,9 @@
   programs.localsend.enable = true;
   programs.localsend.openFirewall = true;
   #programs.extra-container.enable = true;
- 
-    programs.nbd.enable = true;
- 
+
+  programs.nbd.enable = true;
+
   programs.nix-ld.enable = true;
   programs.nix-ld.libraries = with pkgs; [
     hadoop
@@ -828,7 +743,8 @@
     #   2 vpn_table
     # '';
   };
-  networking.defaultGateway = "10.168.146.157";
+  # dymanic let nm handle it.
+  #networking.defaultGateway = "10.168.146.157";
   # my router/mobile  doesnt allow bridge enslaving
   # networking.bridges.br0.interfaces = [ "wlp0s20f3" ];
 
@@ -875,6 +791,7 @@
   #   '';
   # };
   # for wireless interface
+
   networking = {
     nat = {
       enable = true;
@@ -913,15 +830,6 @@
     };
   };
 
-  # networking.firewall = {
-  #   enable = true;
-  #   allowPing = true;
-  #   trustedInterfaces = [ "tailscale0" ];
-  #   allowedUDPPorts = [ config.services.tailscale.port ];
-  #   allowedTCPPorts = [ config.services.tailscale.port ];
-  # };
-  # networking.firewall.interfaces."tailscale0".allowedTCPPorts =
-  #   config.services.openssh.ports;
   services.avahi = { enable = false; };
   services.upower = {
     enable = true;

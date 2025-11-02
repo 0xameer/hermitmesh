@@ -1,4 +1,4 @@
-{pkgs, ...}: {
+{ pkgs, ... }: {
   plugins.nvim-ufo = {
     enable = true;
     providerSelector =
@@ -13,7 +13,7 @@
   };
   extraConfigLua =
     /*
-    lua
+      lua
     */
     ''
       -- Configuration for UFO folds
