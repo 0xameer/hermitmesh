@@ -1,6 +1,15 @@
 # # wtf - its not a nixos module
 ## vm says hello
-{ inputs, sops, nixgl, unstable, lib, config, lix-module, pkgs, callPackage, ...
+{ inputs
+, sops
+, nixgl
+, unstable
+, lib
+, config
+, lix-module
+, pkgs
+, callPackage
+, ...
 }:
 
 {
@@ -14,7 +23,7 @@
     #./sys/host-rocker-switch.nix
     # ./sys/docker-compose.nix
     # ./sys/postgres.nix
-    #./sys/battery.nix
+    ./sys/networking.nix
     #./sys/syncthing-ci.nix
     ./sys/display.nix
     inputs.nixos-hardware.nixosModules.lenovo-thinkpad-p52
@@ -65,15 +74,17 @@
   #     Use flakes as much as possible as apparently they do a better job at caching
   #     While offline make use of --no-build-nix if there is a problem to disables building a new Nix
   # to be used with vm
-  nix.sshServe = let
-    myKeys = pkgs.fetchurl {
-      url = "https://github.com/0xameer.keys";
-      sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
+  nix.sshServe =
+    let
+      myKeys = pkgs.fetchurl {
+        url = "https://github.com/0xameer.keys";
+        sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
+      };
+    in
+    {
+      enable = true;
+      keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
     };
-  in {
-    enable = true;
-    keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
-  };
 
   nix.settings = {
     #use-xdg-base-directories = true;
@@ -99,11 +110,7 @@
     # ];
   };
   #networking.resolvconf.dnsExtensionMechanism = false;
-  networking.hostName = "thinkpad"; # Define your hostname.
-  networking.wireless = { enable = false; };
-  #fine 
-  networking.networkmanager.enable = true;
-      systemd.network.wait-online.enable = false;
+
   #  services.wg-netmanager.enable = true;
   #networking.nameservers = [ "8.8.8.8" "9.9.9.9" ];
   time.timeZone = "Asia/Kolkata";
@@ -234,24 +241,7 @@
     enable = true;
     recommendedProxySettings = true;
     recommendedTlsSettings = true;
-
     virtualHosts = {
-      # "config.nextcloud.hostName" = {
-      #   listen = [{
-      #     addr = "127.0.0.1";
-      #     port = 8099;
-      #   }];
-      #};
-      # fix dbtype
-      # it worked
-      # hoogle-server = {
-      #   listen = [{
-      #     addr = "127.0.0.1";
-      #     port = 8080;
-      #   }];
-      #   serverName = "hoogle.thinkpad";
-      # };
-      #"jellyfin.home" = { locations."/".proxyPass = "http://127.0.0.1:8096"; };
       freshrss = {
         listen = [{
           addr = "127.0.0.1";
@@ -309,40 +299,20 @@
   services = {
     xserver = {
       enable = true;
-      videoDrivers = [ "nvidia" "modesetting" ];
-
-      # ✅ Use GNOME with GDM (best for NVIDIA)
-      displayManager.gdm.enable = true;
-      displayManager.gdm.wayland = true;
-      desktopManager.gnome.enable = true;
+      layout = "us";
+      xkbVariant = "";
     };
   };
-  programs.xwayland.enable = true;
-
 
   # askpass and zsh
-
-  services.xserver = {
-    layout = "us";
-    xkbVariant = "";
-
-  };
-
-  hardware.graphics.extraPackages = with pkgs;
-    [
-      intel-media-driver
-
-    ];
-
-  hardware.graphics.enable = true;
   hardware.pulseaudio.enable = false;
   security.rtkit.enable = true;
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-  };
+  # services.pipewire = {
+  #   enable = true;
+  #   alsa.enable = true;
+  #   alsa.support32Bit = true;
+  #   pulse.enable = true;
+  # };
   #users.groups.docker.members = [ "xameer" ];
   # users.groups.podman = {
   #   gid = 10;
@@ -391,7 +361,7 @@
   nixpkgs.config = {
     allowUnfree = true;
     #cudaSupport = true;
-    nvidia.acceptLicense = true;    
+    nvidia.acceptLicense = true;
     permittedInsecurePackages =
       [ "python3.12-apache-airflow-2.7.3" "jitsi-meet-1.0.8043" ];
     # set true for building non- x86_64-lunux pkgs
@@ -444,13 +414,15 @@
     tali # poker game
     totem # video player
   ]);
-  environment.shellInit = let
-    allDicts = pkgs.buildEnv {
-      name = "all-dictionaries";
-      paths = builtins.attrValues pkgs.aspellDicts;
-      pathsToLink = [ "/lib" ];
-    };
-  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+  environment.shellInit =
+    let
+      allDicts = pkgs.buildEnv {
+        name = "all-dictionaries";
+        paths = builtins.attrValues pkgs.aspellDicts;
+        pathsToLink = [ "/lib" ];
+      };
+    in
+    ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
   environment.etc."ssl/certs/mozilla.crt" = {
     source = pkgs.fetchurl {
       url = "http://curl.haxx.se/ca/cacert.pem";
@@ -468,10 +440,7 @@
     export PATH="$HOME/.local/bin:$PATH"
   '';
   environment.localBinInPath = true;
-  environment.sessionVariables = {
-   
-
-  };
+  environment.sessionVariables = { };
 
   environment.systemPackages = with pkgs;
     [
@@ -480,8 +449,7 @@
         (ps: with ps; [ jedi-language-server epc python-lsp-server pybindgen ]))
       unstable.enchant
       nixfmt
-      slurp
-      grim
+
       gnomeExtensions.appindicator
       gnomeExtensions.battery-health-charging
       toybox
@@ -613,42 +581,6 @@
     };
   };
 
-  # services.waagent.enable = true;
-  # services.waagent.provisioning.enable = true;
-  # services.waagent.resourceDisk.format = "ext4";
-  # services.waagent.resourceDisk.mountPoint = "/mnt/data";
-  # services.k3s = {
-  #   enable = true;
-  #   serverAddr = "https://srv-cloud-0:6443";
-  #   gracefulNodeShutdown = {
-  #     enable = true;
-  #     shutdownGracePeriod = "1m30s";
-  #   };
-  #   role = "agent";
-  #   #tokenFile = config.sops.secrets."k3s_token".path;
-  #   extraFlags = ''
-  #     --node-ip 100.97.243.45
-  #   '';
-  # };
-  # services.k3s.extraFlags = toString [
-  #   "--cluster-init=false"
-  #   "--docker=false"
-  #   "--data-dir=/data/k3s"
-  #   "--disable=traefik,servicelb,metrics-server"
-  #   "--token=xxxxx"
-  #   "--service-node-port-range=79-30124"
-  #   "--kubelet-arg=cgroup-driver=systemd"
-  #   "--kube-proxy-arg=proxy-mode=ipvs"
-  #   "--kube-proxy-arg=ipvs-strict-arp=true"
-  #   "--disable-cloud-controller=true"
-  #   "--tls-san=aws.xxxxx.cn"
-  #   "--default-local-storage-path=/data/storage"
-  #   "--etcd-snapshot-schedule-cron=0 */5 * * *"
-  #   "--etcd-snapshot-retention=20"
-  #   "--etcd-snapshot-dir=/data/storage/etcd"
-  #   "--flannel-backend=host-gw"
-  # ];
-
   services.sftpgo.settings.httpd.bindings = [{
     address = "0.0.0.0";
     port = 8081;
@@ -663,98 +595,16 @@
   # ### Enable thermald for CPU thermal management
   # services.thermald.enable = true;
 
-  # ### Enable TLP for dynamic power management
-  # services.tlp = {
-  #   enable = true;
-  #   settings = {
-  #     # Platform power profiles
-  #     PLATFORM_PROFILE_ON_AC = "performance";
-  #     PLATFORM_PROFILE_ON_BAT = "balanced";
-
-  #     # CPU frequency scaling governors
-  #     CPU_SCALING_GOVERNOR_ON_AC = "performance";
-  #     CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
-
-  #     # CPU energy/performance policy
-  #     CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
-  #     CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
-
-  #     # Turbo boost settings
-  #     CPU_BOOST_ON_AC = 1;
-  #     CPU_BOOST_ON_BAT = 0;
-
-  #     # CPU performance percentage limits
-  #     CPU_MAX_PERF_ON_AC = 100;
-  #     CPU_MIN_PERF_ON_AC = 0;
-  #     CPU_MAX_PERF_ON_BAT = 30;
-  #     CPU_MIN_PERF_ON_BAT = 0;
-
-  #     # Intel P-state driver operating mode
-  #     CPU_DRIVER_OPMODE_ON_AC = "active";
-  #     CPU_DRIVER_OPMODE_ON_BAT = "active";
-
-  #     # Battery charge thresholds (prevents wear)
-  #     STOP_CHARGE_THRESH_BAT1 = 80;
-
-  #     # USB power management \u2014 disable autosuspend globally
-  #     USB_AUTOSUSPEND = 0;
-  #     USB_BLACKLIST_WWAN = 1;
-  #     USB_EXCLUDE_BTUSB = 1;
-  #     USB_EXCLUDE_PHONE = 1;
-  #     USB_ALLOWLIST = "46d:c07e"; # Logitech mouse
-
-  #     # Wi-Fi power saving
-  #     WIFI_PWR_ON_AC = "off";
-  #     WIFI_PWR_ON_BAT = "off";
-
-  #     # Device state restoration
-  #     RESTORE_DEVICE_STATE_ON_STARTUP = 0;
-  #   };
-  # };
-
-  # ### NixOS Power Management global settings
-  # powerManagement = {
-  #   enable = true;
-  #   cpuFreqGovernor =
-  #     "schedutil"; # adaptive, best all-round for battery + performance
-  #   powertop.enable = true; # helps tune extra kernel-level power settings
-  # };
+  # ### don't Enable TLP for dynamic power management, just clean the gens
 
   ### Intel GPU tools for monitoring/diagnostics
-  hardware.intel-gpu-tools.enable = true;
 
-  # services.netdata.enable = true;
-  # services.netdata.config = {
-  #   global = {
-  #     "page cache size" = 32; # max 32MB o memory
-  #     "update every" = 30; # 30s interval
-  #   };
-  #   ml = {
-  #     "enabled" = "yes"; # machine learning
-  #   };
-  # };
   # port mapping
 
-  systemd.network.config.addRouteTablesToIPRoute2 = true;
-  networking.iproute2 = {
-    enable = true;
-    # rttablesExtraConfig = ''
-    #   1 wan_table
-    #   2 vpn_table
-    # '';
-  };
   # dymanic let nm handle it.
   #networking.defaultGateway = "10.168.146.157";
   # my router/mobile  doesnt allow bridge enslaving
   # networking.bridges.br0.interfaces = [ "wlp0s20f3" ];
-
-  # networking.interfaces.br0 = {
-  #   useDHCP = false; # Since you want static IP
-  #   ipv4.addresses = [{
-  #     address = "10.168.146.51";
-  #     prefixLength = 24;
-  #   }];
-  # };
 
   services.pixiecore = {
     enable = true;
@@ -763,72 +613,7 @@
     kernel = "https://boot.netboot.xyz";
   };
   services.sysprof.enable = true;
-  #services.udev.packages = with pkgs; [ gnome.gnome-settings-daemon ];
-  # update for blocking and filterng traffic , isolating for vm as of now.
-  # cause Tailscale to rely on relay servers (DERP), which can increase latency and reduce throughput.
-  # to run services on ports 80/443 and want to access them over Tailscale (or expose them via Tailscale Funnel), then I need allowedTCPPorts = [ 22 80 443 ];
-  # for wired conn only
-  # networking.firewall = {
-  #   enable = true;
-  #   allowPing = true;
-  #   trustedInterfaces = [ "tailscale0" ];
-  #   allowedUDPPorts = [ config.services.tailscale.port ];
-  #   allowedTCPPorts = [ config.services.tailscale.port ];
-  #   interfaces."tailscale0".allowedTCPPorts = config.services.openssh.ports;
-  #   extraCommands = ''
-  #     # Allow forwarding from VM bridge to external interface
-  #     iptables -A FORWARD -i br0 -o enp0s31f6 -j ACCEPT
-  #     iptables -A FORWARD -i enp0s31f6 -o br0 -m state --state RELATED,ESTABLISHED -j ACCEPT
-
-  #     # Masquerade outbound VM traffic through host interface
-  #     iptables -t nat -A POSTROUTING -s 192.168.100.0/24 -o enp0s31f6 -j MASQUERADE
-  #   '';
-  #   extraStopCommands = ''
-  #     #vm firewall is confiured from host and runs there , it shouldnt run on host
-  #     iptables -D FORWARD -i br0 -o enp0s31f6 -j ACCEPT || true
-  #     iptables -D FORWARD -i enp0s31f6 -o br0 -m state --state RELATED,ESTABLISHED -j ACCEPT || true
-  #     iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o enp0s31f6 -j MASQUERADE || true
-  #   '';
-  # };
   # for wireless interface
-
-  networking = {
-    nat = {
-      enable = true;
-      internalInterfaces = [ "vnet0" "vnet1" ]; # QEMU virtual NIC interfaces
-      externalInterface = "wlp0s20f3"; # Host wireless interface
-    };
-    # interface nic nridge vnet0
-    firewall = {
-      enable = true;
-      allowPing = true;
-      trustedInterfaces = [ "tailscale0" ];
-      allowedUDPPorts = [ config.services.tailscale.port 41641 ];
-      allowedTCPPorts = [ config.services.tailscale.port ];
-
-      interfaces."tailscale0".allowedTCPPorts = config.services.openssh.ports;
-
-      extraCommands = ''
-        iptables -A FORWARD -i vnet0 -o wlp0s20f3 -j ACCEPT
-        iptables -A FORWARD -i wlp0s20f3 -o vnet0 -m state --state RELATED,ESTABLISHED -j ACCEPT
-        iptables -t nat -A POSTROUTING -s 192.168.100.0/24 -o wlp0s20f3 -j MASQUERADE
-
-        iptables -A FORWARD -i vnet1 -o wlp0s20f3 -j ACCEPT
-        iptables -A FORWARD -i wlp0s20f3 -o vnet1 -m state --state RELATED,ESTABLISHED -j ACCEPT
-        iptables -t nat -A POSTROUTING -s 192.168.101.0/24 -o wlp0s20f3 -j MASQUERADE
-      '';
-
-      extraStopCommands = ''
-        iptables -D FORWARD -i vnet0 -o wlp0s20f3 -j ACCEPT || true
-        iptables -D FORWARD -i wlp0s20f3 -o vnet0 -m state --state RELATED,ESTABLISHED -j ACCEPT || true
-        iptables -t nat -D POSTROUTING -s 192.168.100.0/24 -o wlp0s20f3 -j MASQUERADE || true
-
-        iptables -D FORWARD -i vnet1 -o wlp0s20f3 -j ACCEPT || true
-        iptables -D FORWARD -i wlp0s20f3 -o vnet1 -m state --state RELATED,ESTABLISHED -j ACCEPT || true
-        iptables -t nat -D POSTROUTING -s 192.168.101.0/24 -o wlp0s20f3 -j MASQUERADE || true
-      '';
-    };
-  };
 
   services.avahi = { enable = false; };
   services.upower = {

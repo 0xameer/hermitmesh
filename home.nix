@@ -10,7 +10,8 @@ let
       patches = o.patches ++ [
         (prev.fetchpatch {
           name = "qemu-9p-performance-fix.patch";
-          url = "https://gitlab.com/lheckemann/qemu/-/commit/ca8c4a95a320dba9854c3fd4159ff4f52613311f.patch";
+          url =
+            "https://gitlab.com/lheckemann/qemu/-/commit/ca8c4a95a320dba9854c3fd4159ff4f52613311f.patch";
           sha256 = "sha256-9jYpGmD28yJGZU4zlae9BL4uU3iukWdPWpSkgHHvOxI=";
         })
       ];
@@ -26,7 +27,6 @@ in
     inputs.sops-nix.homeManagerModules.sops
     #neovim-flake.nixosModules.hm
   ];
-  
 
   home.sessionVariables = rec {
     QT_QPA_PLATFORM = "wayland;xcb";
@@ -38,8 +38,6 @@ in
     GIT_EDITOR = EDITOR;
     VISUAL = "${pkgs.emacs-nox}/bin/emacs-30.1 -cna \\ \\";
     QT_QPA_PLATFORM_PLUGIN_PATH = "${pkgs.qt6.qtbase.outPath}/lib/qt-6/plugins";
-    
-
 
     # POSTGRES_USER = "postgres";
     # POSTGRES_PASSWORD = "postgres";
@@ -147,6 +145,29 @@ in
         focus-right = "disabled";
         tile-by-default = true;
         tile-enter = "disabled";
+      };
+    };
+  };
+  # ---- wayfire ----
+  wayland.windowManager.wayfire = {
+    enable = true;
+    settings = {
+      # Minimal example; you can expand with full Wayfire options
+      core = {
+        plugins =
+          "alpha autostart command expo move resize switcher vswitch cube";
+        preferred_output = "eDP-1";
+      };
+
+      autostart = {
+        terminal = "kitty";
+        panel = "wf-panel";
+        background = "wf-background";
+      };
+
+      input = {
+        kb_layout = "us";
+        kb_options = "caps:escape";
       };
     };
   };
@@ -306,8 +327,6 @@ in
   #     Restart = "on-failure";
   #   };
   # };
-
-
 
   programs.starship = {
     enable = true;

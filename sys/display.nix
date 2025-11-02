@@ -1,116 +1,169 @@
-{ config, pkgs, lib, ... }:
+{ config, lib, pkgs, modulesPath, ... }:
 
 {
-  imports = [
-  #
-  ];
 
-  nixpkgs.config.allowUnfree = true;
-  
+  nixpkgs.config.nvidia.acceptLicense = true;
   boot = {
-    
-    # this is the default version 
-    #kernelPackages = pkgs.linuxPackages_6_12;
+    kernelPackages = pkgs.linuxPackages_6_12;
     kernelParams = [
-    "quiet"
-    "nvidia-drm.modeset=1"
-    "modprobe.blacklist=nouveau"
-          "intel_iommu=on"	
+      "quiet"
+      "nvidia-drm.modeset=1"
+      "modprobe.blacklist=nouveau"
+      "intel_iommu=on"
     ];
-     extraModulePackages = [
-      config.boot.kernelPackages.nvidiaPackages.stable
-     # text mode 
-      # or if you prefer an explicit version: config.boot.kernelPackages.nvidiaPackages.production
-    ];
-  };
- # tell boot to not wait for network
-  systemd = {
-    targets.network-online.wantedBy = pkgs.lib.mkForce []; # Normally ["multi-user.target"]
-    services.NetworkManager-wait-online.wantedBy = pkgs.lib.mkForce []; # Normally ["network-online.target"]
+
+    #extraModulePackages = [ config.boot.kernelPackages.nvidia_x11 ];
   };
 
-  # --- Hybrid GPU setup: Intel default, NVIDIA available for offload ---
+
   hardware = {
-    opengl.enable = true;
-    
-    opengl.driSupport32Bit = true;
-    opengl.extraPackages = with pkgs; [ mesa.drivers vaapiIntel libvdpau-va-gl ];
+    intel-gpu-tools.enable = true;
+    pulseaudio.enable = false;
+    opengl = {
+      enable = true;
+      #driSupport = true;
+      driSupport32Bit = true;
+      extraPackages = with pkgs; [
+        mesa
 
+        intel-media-driver
+        libvdpau-va-gl
+      ];
+    };
+
+    graphics = {
+      enable = true;
+      extraPackages = with pkgs; [ intel-media-driver ];
+    };
     nvidia = {
       modesetting.enable = true;
+      #drm.enable = true;
+      open = false; # Quadro P1000 needs proprietary driver
       powerManagement.enable = false;
+      package = config.boot.kernelPackages.nvidiaPackages.beta;
       prime = {
         offload.enable = true;
         intelBusId = "PCI:0:2:0";
         nvidiaBusId = "PCI:1:0:0";
       };
-       # Screen-tearing fix (full composition pipeline):
-      forceFullCompositionPipeline = true;
-      open = false;
-      package = config.boot.kernelPackages.nvidiaPackages.stable; # defaults to stable 550.xx on 25.05 and works with the kernel there 
     };
   };
 
-   services = {
+  programs.xwayland.enable = true; # xWayland support for x11 apps.
+
+  services = {
     xserver = {
       enable = true;
-      videoDrivers = [ "nvidia" ];
-      displayManager.gdm = {
-        enable = true;
-        wayland = true;  # force X11 for stability with NVIDIA
-        extraConfig = ''
-          [daemon]
-          WaylandEnable=false
-        '';
-      };
+      displayManager.gdm.enable = false;
       desktopManager.gnome.enable = true;
+      videoDrivers = [ "nvidia" ];
     };
+  };
+
+  # ---- Ly Display Manager ----
+  services.displayManager.ly = {
+    enable = true;
+    package = pkgs.ly; # TUI -- zig -- https://codeberg.org/AnErrupTion/ly
+    #x11Support = true;
+    settings = {
+      # allow_empty_password = false; # dangerous?
+      animation = "colormix"; # "doom", "matrix", "colormix"
+      animation_timeout_sec = 300; # 5 minutes
+      auth_fails = 3; # special animation looks broken?
+      bg = "0x02000000";
+      # bigclock = "en"; # enlarges the clock -- may not work with some fonts?
+      # blank_box = false; # transparent
+      border_fg = "0x01FFFFFF";
+      box_title = "null"; # text above the box
+      clear_password = true;
+      clock = "%B, %A %d @ %H:%M:%S";
+      colormix_col1 = "0x08FF0000";
+      colormix_col2 = "0x0800FF00";
+      colormix_col3 = "0x080000FF";
+      default_input = "password";
+      error_bg = "0x02000000";
+      error_fg = "0x01FF0000";
+      fg = "0x01FFFFFF";
+      hide_borders = true;
+      hide_version_string = true; # doesnt work?
+      hide_key_hints = true;
+      initial_info_text = "null"; # hostname
+      # input_len = 69;
+      lang = "en";
+      load = true;
+      margin_box_h = 0;
+      margin_box_v = 0;
+      min_refresh_delta = 100; # milliseconds -- default=5
+      # numlock = true;
+      save = true;
+      text_in_center = false; # ugly
+      # tty = 4; # broken? -- could help with UWSM sessions
+      # vi_default_mode = "insert";
+      # vi_mode = true;
+      # ...
     };
-    # make sure display-manager waits for logind
-    systemd.services.display-manager.after = [ "systemd-logind.service" ];
-    systemd.services.display-manager.wants = [ "systemd-logind.service" ];
+  };
+
+  # ---- Portals (Wayland / X11 integration) ----
+
+  # ---- Audio / Multimedia ----
+
   xdg.portal = {
     enable = true;
+    xdgOpenUsePortal = true;
+    configPackages = [ pkgs.gnome-session ];
+    config.common = {
+      "org.freedesktop.impl.portal.FileChooser" = "gtk";
+      "org.freedesktop.impl.portal.Screencast" = "gnome";
+      "org.freedesktop.impl.portal.Settings" = "gnome";
+      default = [ "gtk" "gnome" ];
+    };
     extraPortals = with pkgs; [
-      xdg-desktop-portal-gnome
+      xdg-desktop-portal-wlr
       xdg-desktop-portal-gtk
+      xdg-desktop-portal
+      xdg-desktop-portal-gnome
     ];
   };
 
-services.pipewire = { enable = true; pulse.enable = true; };
+  services.pipewire = {
+    enable = true;
+    alsa.enable = true;
+    alsa.support32Bit = true;
+    pulse.enable = true;
+  };
+  # test for stray xsession runtime xdg path errs as these re not collected as grabage 
+  systemd.tmpfiles.rules =
+    [ "d /run/user 0755 root root -" "d /run/user/1000 0700 xameer users -" ];
 
-# --- Environment and session variables ---
-environment = {
-systemPackages = with pkgs; [
-wayland
-wayland-utils
-#vulkan-tools
-mesa
-glxinfo
-#xdg-desktop-portal
-#xdg-desktop-portal-gnome
-#xdg-desktop-portal-gtk
-nvidia-vaapi-driver
-];
+  environment = {
+    systemPackages = with pkgs; [
+      busybox
+      ly
+      mesa
+      libva-utils
+      wayland
+      wayland-utils
+      vulkan-tools
+      xdg-desktop-portal
+      xdg-desktop-portal-gtk
+    ];
 
-sessionVariables = {
- XDG_SESSION_TYPE = "wayland";
-      QT_QPA_PLATFORM = "wayland;xcb";
+    sessionVariables = {
+      # Wayland default; X11 fallback
+      XDG_SESSION_TYPE = "wayland";
       GDK_BACKEND = "wayland,x11";
+      QT_QPA_PLATFORM = "wayland;xcb";
       MOZ_ENABLE_WAYLAND = "1";
-      GBM_BACKEND = "nvidia-drm";
-      __GLX_VENDOR_LIBRARY_NAME = "nvidia";
-      LIBVA_DRIVER_NAME = "nvidia";
-};
-};
+      LIBVA_DRIVER_NAME = "iHD";
+      VDPAU_DRIVER = "va_gl"; # bridges VDPAU → VAAPI if any app expects VDPAU
+      __GLX_VENDOR_LIBRARY_NAME = "mesa";
+    };
+  };
 
-# --- Zsh setup for hybrid offload helper ---
-programs.zsh = {
-enable = true;
-interactiveShellInit = ''
-      export __NV_PRIME_RENDER_OFFLOAD=1
-      export __GLX_VENDOR_LIBRARY_NAME=nvidia
-    '';
-};
+  programs.zsh.enable = true;
 
+  hardware.nvidia.forceFullCompositionPipeline = true;
+
+  # system.stateVersion = "25.05";
 }
