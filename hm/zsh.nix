@@ -69,7 +69,8 @@
     '';
     # envExtra = "\n";
     initExtra = ''
-
+      # Launch GPU app on NVIDIA if desired
+       alias on_nvidia='__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia'
        ## Prompt stuff emacsclient shouldn't be used on a remote connection
        if [ "$SSH_CONNECTION" ]; then
        PROMPT='%F{%(!.red.green)}%n%f@%F{yellow}%m%f:%B%F{blue}%~%b%f> '
