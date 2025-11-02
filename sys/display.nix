@@ -1,5 +1,5 @@
 { config, lib, pkgs, modulesPath, ... }:
-
+# test try wlr portal
 {
 
   nixpkgs.config.nvidia.acceptLicense = true;
@@ -58,6 +58,18 @@
       desktopManager.gnome.enable = true;
       videoDrivers = [ "nvidia" ];
     };
+  };
+
+  programs.wayfire = {
+    enable = true;
+    extraPackages = with pkgs; [
+      wf-shell # panel + background
+      wayfire-plugins-extra
+      wlogout # logout menu
+      wl-clipboard
+      grim
+      slurp
+    ];
   };
 
   # ---- Ly Display Manager ----

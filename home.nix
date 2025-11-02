@@ -148,6 +148,8 @@ in
       };
     };
   };
+  #---- sway -----
+ 
   # ---- wayfire ----
   wayland.windowManager.wayfire = {
     enable = true;
