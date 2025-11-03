@@ -96,11 +96,9 @@
     max-jobs = 40; # number of jobs (builds) in parallel
     substituters = [
       "https://cache.nixos.org https://nixhelm.cachix.org"
-      "https://watersucks.cachix.org"
       "https://cache.lix.systems"
     ];
     trusted-public-keys = [
-      "watersucks.cachix.org-1:6gadPC5R8iLWQ3EUtfu3GFrVY7X6I4Fwz/ihW25Jbv8="
       "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nixhelm.cachix.org-1:esqauAsR4opRF0UsGrA6H3gD21OrzMnBBYvJXeddjtY="
       "cache.lix.systems:aBnZUw8zA7H35Cz2RyKFVs3H4PlGTLawyY5KRbvJR8o="
     ];
@@ -168,18 +166,7 @@
 
   programs.dconf = {
     enable = true;
-    # profiles.user = {
-    #   databases = [{
-    #     lockAll = true;
-    #     settings = {
-    #       # "org/maliit/keyboard/maliit" = {
-    #       #   enabled-languages = "['de']";
-    #       #   theme = "BreezeDark";
-    #       # };
-    #       # "org/gnome/desktop/wm/preferences" = { button-layout = ""; };
-    #     };
-    #   }];
-    # };
+   
   };
   # Enable the X11 windowing system.
 
@@ -361,7 +348,7 @@
   nixpkgs.config = {
     allowUnfree = true;
     #cudaSupport = true;
-    nvidia.acceptLicense = true;
+    #nvidia.acceptLicense = true;
     permittedInsecurePackages =
       [ "python3.12-apache-airflow-2.7.3" "jitsi-meet-1.0.8043" ];
     # set true for building non- x86_64-lunux pkgs
@@ -440,7 +427,7 @@
     export PATH="$HOME/.local/bin:$PATH"
   '';
   environment.localBinInPath = true;
-  environment.sessionVariables = { };
+  #environment.sessionVariables = { };
 
   environment.systemPackages = with pkgs;
     [
@@ -460,7 +447,7 @@
       tlsrpt-reporter
       openssl_3
       pkg-config
-      sysprof
+      #sysprof
       fastfetch
       multimarkdown
       nix-index
@@ -479,7 +466,7 @@
 
       toybox
       lshw-gui
-      powertop
+      #powertop
       s-tui
       nix-prefetch-docker
       skopeo
@@ -585,15 +572,6 @@
     address = "0.0.0.0";
     port = 8081;
   }];
-  # services.static-web-server = {
-  #   enable = true;
-  #   listen = "[::]:9999";
-  #   root = "/home/xameer/text/dist";
-  #   configuration = { general = { directory-listing = true; }; };
-  # };
-  ## fan sound
-  # ### Enable thermald for CPU thermal management
-  # services.thermald.enable = true;
 
   # ### don't Enable TLP for dynamic power management, just clean the gens
 
@@ -616,14 +594,6 @@
   # for wireless interface
 
   services.avahi = { enable = false; };
-  services.upower = {
-    enable = true;
-    percentageLow = 40;
-    percentageCritical = 20;
-    percentageAction = 8;
-    allowRiskyCriticalPowerAction = true;
-    criticalPowerAction = "Hibernate";
-  };
 
   #services.cpupower-gui.enable = true;
   #services.s6-init.enable = true;

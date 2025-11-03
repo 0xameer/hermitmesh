@@ -33,20 +33,15 @@ in
     GDK_BACKEND = "wayland,x11";
     MOZ_ENABLE_WAYLAND = "1"; # Firefox and Thunderbird
     XDG_SESSION_TYPE = "wayland";
+    NIXOS_XDG_OPEN_USE_PORTAL = "1";
+    # Optional – smoother GNOME rendering via GPU
+    GSK_RENDERER = "ngl";
     SHELL = lib.mkForce "zsh";
     EDITOR = "${pkgs.emacs-nox}/bin/emacsclient -nw -a \\ \\";
     GIT_EDITOR = EDITOR;
     VISUAL = "${pkgs.emacs-nox}/bin/emacs-30.1 -cna \\ \\";
     QT_QPA_PLATFORM_PLUGIN_PATH = "${pkgs.qt6.qtbase.outPath}/lib/qt-6/plugins";
 
-    # POSTGRES_USER = "postgres";
-    # POSTGRES_PASSWORD = "postgres";
-    # POSTGRES_HOST = "localhost";
-    # POSTGRES_PORT = 5432;
-    # PGUSER = POSTGRES_USER;
-    # PGPASSWORD = POSTGRES_PASSWORD;
-    # PGHOST = POSTGRES_HOST;
-    # PGPORT = POSTGRES_PORT;
   };
   # secrets sops socket
   sops = {
@@ -67,13 +62,9 @@ in
       generateKey = true;
     };
   };
+  # fallback to x11 from wayland
   xsession = {
     enable = true;
-    # wayland doesn't use initrc, even on fallback to x1, but greetd does
-    # initExtra = ''
-    #   export QT_QPA_PLATFORM=wayland
-    #   export MOZ_ENABLE_WAYLAND=1
-    # '';
   };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
@@ -149,7 +140,7 @@ in
     };
   };
   #---- sway -----
- 
+
   # ---- wayfire ----
   wayland.windowManager.wayfire = {
     enable = true;

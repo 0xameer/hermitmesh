@@ -62,14 +62,16 @@
 
   programs.wayfire = {
     enable = true;
-    extraPackages = with pkgs; [
+    plugins = with pkgs.wayfirePlugins; [
       wf-shell # panel + background
       wayfire-plugins-extra
-      wlogout # logout menu
-      wl-clipboard
-      grim
-      slurp
+      wcm
+      wwp-switcher
+
+      # grim
+      # slurp
     ];
+
   };
 
   # ---- Ly Display Manager ----
@@ -144,9 +146,36 @@
     alsa.support32Bit = true;
     pulse.enable = true;
   };
-  # test for stray xsession runtime xdg path errs as these re not collected as grabage 
-  systemd.tmpfiles.rules =
-    [ "d /run/user 0755 root root -" "d /run/user/1000 0700 xameer users -" ];
+  # test for stray xsession runtime xdg path errs as these re not collected as grabage
+  # redundant after logind
+  # systemd.tmpfiles.rules =
+  #   [ "d /run/user 0755 root root -" "d /run/user/1000 0700 xameer users -" ];
+  # persist
+  #   systemd.tmpfiles.rules = [
+  #   "d /persist/rootfs/etc/ 0777 root root -" # for persist changed user password
+  # ];
+  # live session manager
+  services.logind = {
+    # Built-in option, equivalent to KillUserProcesses=yes
+    killUserProcesses = true;
+
+    # Additional runtime and power management tweaks
+    extraConfig = ''
+      RuntimeDirectorySize=4G
+      RemoveIPC=yes
+ 
+    '';
+  };
+  # battery status
+  services.upower = {
+    enable = true;
+    percentageLow = 40;
+    percentageCritical = 20;
+    percentageAction = 8;
+    allowRiskyCriticalPowerAction = true;
+    criticalPowerAction = "Hibernate";
+  };
+
 
   environment = {
     systemPackages = with pkgs; [

@@ -6,9 +6,9 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs = inputs@{ self, nixpkgs, nixos-cli, sops-nix, nixos-hardware, opsops
+  outputs = inputs@{ self, nixpkgs,  sops-nix, nixos-hardware, opsops
     , arion, mvn2nix, lix-module, nvf, lix, rust-overlay, hercules-ci-agent
-    , impermanence, nix2container, ddnPkg, init-freedom, home-manager, nur
+    , impermanence, nix2container, ddnPkg, home-manager, nur
     , fenix, nix-on-droid, emacs-overlay, pre-commit-hooks, nixgl, rycee-nurpkgs
     , nixpkgs-unstable, devshell, devenv, ... }:
     let
@@ -54,16 +54,8 @@
         lix-module.nixosModules.default
         #lix-module.overlays.lixFromNixpkgs
         ./configuration.nix
-        init-freedom.nixosModules.s6-init
         (import ./overlays)
 
-        nixos-cli.nixosModules.nixos-cli
-        {
-          services.nixos-cli = {
-            enable = true;
-            # Other configuration for nixos-cli
-          };
-        }
         # make home-manager as a module of nixos
         # so that home-manager configuration will be deployed automatically when executing `nixos-rebuild switch`
         home-manager.nixosModules.home-manager
@@ -1419,7 +1411,6 @@
     };
     talhelper.url = "github:budimanjojo/talhelper";
 
-    init-freedom.url = "github:m-bdf/nixos-init-freedom";
     #nixpkgs-iproute2-ifd.url = "github:nixos/nixpkgs/pull/242453/head";
     #  adblock-unbound = {
     #   url = "github:MayNiklas/nixos-adblock-unbound";
@@ -1439,7 +1430,6 @@
     ddnPkg.url = "github:hasura/ddn-cli-nix";
     # home-manager, used for managing user configuration
 
-    nixos-cli.url = "github:water-sucks/nixos";
     nixgl = {
       url = "github:guibou/nixGL";
       inputs.nixpkgs.follows = "nixpkgs";
