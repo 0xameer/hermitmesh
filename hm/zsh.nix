@@ -5,6 +5,7 @@
   home.packages = with pkgs; [ jump busybox ];
   programs.zsh = {
     enable = true;
+    #enableVteIntegration = true;
     # sessionVariables = {
     #   SSH_AUTH_SOCK = "$(gpgconf --list-dirs agent-ssh-socket)";
     # };

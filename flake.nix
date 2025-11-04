@@ -6,11 +6,36 @@
     extra-substituters = "https://devenv.cachix.org";
   };
 
-  outputs = inputs@{ self, nixpkgs,  sops-nix, nixos-hardware, opsops
-    , arion, mvn2nix, lix-module, nvf, lix, rust-overlay, hercules-ci-agent
-    , impermanence, nix2container, ddnPkg, home-manager, nur
-    , fenix, nix-on-droid, emacs-overlay, pre-commit-hooks, nixgl, rycee-nurpkgs
-    , nixpkgs-unstable, devshell, devenv, ... }:
+  outputs =
+    inputs@{ self
+    , nixpkgs
+    , sops-nix
+    , nixos-hardware
+    , opsops
+    , arion
+    , mvn2nix
+    , lix-module
+    , nvf
+    , disko
+    , lix
+    , rust-overlay
+    , hercules-ci-agent
+    , impermanence
+    , nix2container
+    , ddnPkg
+    , home-manager
+    , nur
+    , fenix
+    , nix-on-droid
+    , emacs-overlay
+    , pre-commit-hooks
+    , nixgl
+    , rycee-nurpkgs
+    , nixpkgs-unstable
+    , devshell
+    , devenv
+    , ...
+    }:
     let
       system = "x86_64-linux";
       inherit (nixpkgs.lib) genAttrs replaceStrings;
@@ -52,6 +77,7 @@
         nixos-hardware.nixosModules.lenovo-thinkpad-p52
         sops-nix.nixosModules.sops
         lix-module.nixosModules.default
+        disko.nixosModules.disko
         #lix-module.overlays.lixFromNixpkgs
         ./configuration.nix
         (import ./overlays)
@@ -75,8 +101,10 @@
         }
       ];
       ddn = ddnPkg.packages.${system}.default;
-      nixpkgs_2305 = import (fetchTarball
-        "https://github.com/NixOS/nixpkgs/archive/refs/tags/23.05.tar.gz") { };
+      nixpkgs_2305 = import
+        (fetchTarball
+          "https://github.com/NixOS/nixpkgs/archive/refs/tags/23.05.tar.gz")
+        { };
       nixpkgsFor = forAllSystems (system:
         import nixpkgs {
           inherit system;
@@ -88,7 +116,7 @@
       inherit (inputs.nixpkgs.lib) nixosSystem;
       pkgs = import nixpkgs {
         inherit system;
-	 config.nvidia.acceptLicense = true;
+        config.nvidia.acceptLicense = true;
         config.allowUnfree = true;
         config.allowBroken = true;
         permittedInsecurePackages = [ "python3.12-apache-airflow-2.7.3" ];
@@ -114,7 +142,8 @@
         arch = "x86_64";
       };
 
-    in {
+    in
+    {
       # a lot of inline code , need be modularised later
       # \u276f nix run -L .\#checks.x86_64-linux.test.driverInteractive
       # later
@@ -171,7 +200,8 @@
             hash = "sha256-Fh9hWQWgY4g+Cu/0iER4cXAMvCc0JNiDwGCPa+V/FvA=";
             finalImageTag = "1.27.4-alpine";
           };
-        in {
+        in
+        {
 
           # # Make VM output to the terminal instead of a separate window
           # virtualisation.vmVariant.virtualisation.graphics = false;
@@ -300,7 +330,7 @@
 
           virtualisation.kvm.enable = true;
           virtualisation.vmVariant = {
-
+            # why
             virtualisation.graphics = false;
             # ssh using empty password as root
             services.openssh = {
@@ -341,7 +371,6 @@
         # one for container
         # nix build .#nixosConfigurations.machineIso.config.system.build.isoImage
         # toplevel=$(nixos-rebuild build --no-flake)
-        # diskoScript=$(nix-build -E "((import <nixpkgs> {}).nixos [ ./configuration.nix ]).diskoScript")
         # nixos-anywhere --store-paths "$diskoScript" "$toplevel" root@target-host
 
         machineIso = nixpkgs.lib.nixosSystem {
@@ -414,14 +443,14 @@
           #     extraOptions.IdentityFile = "~/.ssh/github";
           #   };
           #   "*" = {
-          #     identityFile = [ "~/.ssh/bemeurer" "~/.ssh/yubikey_rsa.pub" ];
+          #     identityFile = [ "~/.ssh/-xameer"  ];
           #     extraOptions = {
           #       IdentitiesOnly = "yes";
           #       IdentityAgent = "/run/user/${toString config.home.uid}/gnupg/S.gpg-agent.ssh";
           #     };
           #   };
           # };
-          #end 
+          #end
           modules = sharedModules ++ [{
             virtualisation.libvirtd.enable = true;
             # 	    virtualisation.libvirtd.qemu.verbatimConfig = ''
@@ -452,21 +481,10 @@
                   y = 1024;
                 };
                 # complicates locking
-                # qemu.drives = nixpkgs.lib.mkAfter [{
-                #   name = "drive1";
-                #   file = "/home/xameer/clone/dot/thinkpad.qcow2";
-                #   driveExtraOpts = {
-                #     cache = "writeback";
-                #     "if" = "virtio";
-                #     #readonly = "on";
-                #     #cache = "writeback";
-
-                #     # sets if=virtio on -drive
-                #   };
-
-                # }];
                 # nic vent over for linux bridges for wireless
                 # one netdev user / port few
+                #Splitting is especially safer if you interpolate variables or paths containing spaces or commas
+                #, since Nix won\u2019t try to escape or join them incorrectly.
                 qemu.networkingOptions = [
                   # forwards connections from the vm localhost to the remote guest.connect with the host's SSH service (port 22)
                   #by accessing the localhost's port 2222
@@ -482,6 +500,7 @@
                   #shared writelock ll cause inconsistencies on concurrent write
                   #"-drive file=./run-thinkpad-vm.qcow2,format=qcow2,cache=writeback,discard=unmap,if=virtio,index=2,id=drive0"
                   # "-device virtio-blk-pci,addr=0x4.0,id=virtio-disk0,drive=drive0 "
+                  # "-drive file=./thinkpad-overlay.qcow2,format=qcow2,backing_file=/nix/store/<hash>-nixos-thinkpad.qcow2,cache=writeback,discard=unmap,if=virtio"
                   "-device virtio-balloon-pci,id=balloon0"
                   "-enable-kvm"
                   "-machine type=pc,accel=kvm"
@@ -526,7 +545,11 @@
                   authorizedKeys = {
                     source = "/home/xameer/.ssh";
                     target = "/home/xameer/.ssh";
+                    # test
                     securityModel =
+                      #   "mapped-xattr"; # safer, or use passthrough with read-only
+                      # options = [ "ro" ];
+
                       "passthrough"; # preserves ownership and permissions
                   };
                   homeConf = {
@@ -608,6 +631,8 @@
               environment.systemPackages = with pkgs; [
                 mesa
                 zsh
+                util-linux
+                ncurses
                 wlroots
                 libGL
                 cryptsetup
@@ -628,10 +653,6 @@
               #   "10.0.2.2"; # Default gateway for QEMU user network
               # networking.nameservers = [ "8.8.8.8" ]; # Or your preferred DNS
               # my uuid 54e35868-15c6-407a-a14d-cf7b46b8f48b
-              services.xserver.displayManager.gdm.enable = false;
-              services.xserver.displayManager.sddm.enable = true;
-              services.xserver.libinput.enable = true;
-              services.xserver.desktopManager.gnome.enable = true;
               # services.getty = {
               #   autologinUser = "root";
               #   autologinOnce = true;
@@ -639,7 +660,7 @@
 
               environment.loginShellInit = ''
                    if [ "$(tty)" = /dev/tty1 ]; then
-                #     # set runtime TEST RUNTIME DIR 
+                #     # set runtime TEST RUNTIME DIR
                 #     export XDG_RUNTIME_DIR="/run/user/$UID"
                 #     # For software rendering fallback in VM
                      export WLR_RENDERER=pixman
@@ -663,9 +684,12 @@
 
                   # Custom variable if used in script
                   __NV_PRIME_RENDER_OFFLOAD = "1";
-                  __NV_PRIME_RENDER_OFFLOAD_PROVIDER = "NVIDIA-G0";
-                  __GLX_VENDOR_LIBRARY_NAME = "nvidia";
-                  __VK_LAYER_NV_optimus = "NVIDIA_only";
+                  # __NV_PRIME_RENDER_OFFLOAD_PROVIDER = "NVIDIA-G0";
+                  __GLX_VENDOR_LIBRARY_NAME = "mesa";
+                  LIBVA_DRIVER_NAME = "iHD";
+                  VDPAU_DRIVER =
+                    "va_gl"; # bridges VDPAU → VAAPI if any app expects VDPAU
+                  #__VK_LAYER_NV_optimus = "NVIDIA_only";
                 };
                 variables = {
                   LIBGL_ALWAYS_SOFTWARE = "1";
@@ -724,15 +748,18 @@
 
               # aythkeys for remote logins, on a server etc.
               # lets fix the local login passwd
+              # for modding from vm and running the home-manager
+              users.groups.users.gid = 100;
               users.users.xameer = {
                 uid = 1000;
                 isNormalUser = true;
                 #initialPassword = "yourpassword";
-                # hashedPassword =
-                #   "$6$fdl2C2xat7uWE0jd$lzGzW1r3dIxE24ewpvMou9hiQ6z23S2eqZ0CnjDjupzTkRS33GtTtYDt1EPHg6j31WZqDSQVDeKloGn1H8zYs.";
+                hashedPassword =
+                  "$6$.Ufok67CkaSKEvEi$DNnxLpXku9ru6Z4O.VWAUExfjvby8mlNNqUre8cpkiR8sWLaIHHNeatsuOkKpq1S8Mhhogi2QKZ39yuLukNWa0";
                 home = "/home/xameer";
                 # persistence of systems' hm service
                 linger = true;
+                group = "users";
                 #shell = pkgs.bash;
                 extraGroups = [ "wheel" "dialout" "tty" "video" "seatd" ];
                 openssh.authorizedKeys.keys =
@@ -742,8 +769,9 @@
                       url = "https://github.com/0xameer.keys";
                       sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
                     };
-                  in pkgs.lib.splitString "\n"
-                  (builtins.readFile authorizedKeys);
+                  in
+                  pkgs.lib.splitString "\n"
+                    (builtins.readFile authorizedKeys);
 
               };
               home-manager.users.xameer = {
@@ -760,6 +788,8 @@
             };
           }] ++ [
             # test-modules
+            #./sys/networking.nix
+            ./sys/display.nix
           ];
         };
         # HOST
@@ -841,7 +871,8 @@
             cargo
           ];
 
-        in {
+        in
+        {
 
           # build OS shell, nocc no nixpkgs used here
           dot = pkgs.mkShellNoCC {
@@ -1318,31 +1349,33 @@
               #enterTest = "";
             }];
           };
-          wasmShell = pkgs.mkShell.override {
-            #getting compiler with c codegen support see also for ghcjs
-            # pkgsCross.ghcjs.stdenv.targetPlatform
-            # or simply haskell.compiler.ghcjs
-            stdenv = pkgs.stdenvAdapters.useMoldLinker pkgs.clangStdenv;
-          } {
-            packages = with pkgs;
-              [
-                bashInteractive
-                zsh
-                hut
-                zlib
-                cargo-c
-                rust-cbindgen
-                wasm-pack
-                llvmPackages.bintools-unwrapped
-                #llvmPkgs.lldClang.bintools
+          wasmShell = pkgs.mkShell.override
+            {
+              #getting compiler with c codegen support see also for ghcjs
+              # pkgsCross.ghcjs.stdenv.targetPlatform
+              # or simply haskell.compiler.ghcjs
+              stdenv = pkgs.stdenvAdapters.useMoldLinker pkgs.clangStdenv;
+            }
+            {
+              packages = with pkgs;
+                [
+                  bashInteractive
+                  zsh
+                  hut
+                  zlib
+                  cargo-c
+                  rust-cbindgen
+                  wasm-pack
+                  llvmPackages.bintools-unwrapped
+                  #llvmPkgs.lldClang.bintools
 
-              ] ++ [ rustProfile ];
-            LD_LIBRARY_PATH = "$LD_LIBRARY_PATH:${
+                ] ++ [ rustProfile ];
+              LD_LIBRARY_PATH = "$LD_LIBRARY_PATH:${
                 builtins.toString (pkgs.lib.makeLibraryPath neededPkgs)
               }";
-            RUSTC_LINKER = "${pkgs.llvmPackages.clangUseLLVM}/bin/clang";
-            RUSTFLAGS = "-C linker=wasm-ld";
-          };
+              RUSTC_LINKER = "${pkgs.llvmPackages.clangUseLLVM}/bin/clang";
+              RUSTFLAGS = "-C linker=wasm-ld";
+            };
           # hooks re configured to work with emacs only not in term
           default = devenv.lib.mkShell {
             inherit inputs pkgs;
@@ -1371,6 +1404,10 @@
     nixos-hardware = {
       url = "github:Nixos/nixos-hardware/master";
       #inputs.nixpkgs.follows = "nixos";
+    };
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     # {lix-module}: partial nix exression
     lix-module = {

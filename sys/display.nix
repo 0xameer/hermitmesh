@@ -1,5 +1,7 @@
 { config, lib, pkgs, modulesPath, ... }:
+
 # test try wlr portal
+
 {
 
   nixpkgs.config.nvidia.acceptLicense = true;
@@ -15,7 +17,6 @@
     #extraModulePackages = [ config.boot.kernelPackages.nvidia_x11 ];
   };
 
-
   hardware = {
     intel-gpu-tools.enable = true;
     pulseaudio.enable = false;
@@ -23,6 +24,7 @@
       enable = true;
       #driSupport = true;
       driSupport32Bit = true;
+      #setLdLibraryPath = true;
       extraPackages = with pkgs; [
         mesa
 
@@ -54,14 +56,16 @@
   services = {
     xserver = {
       enable = true;
-      displayManager.gdm.enable = false;
+      layout = "us";
+      xkbVariant = "";
+      displayManager.gdm.enable = true;
       desktopManager.gnome.enable = true;
       videoDrivers = [ "nvidia" ];
     };
   };
 
   programs.wayfire = {
-    enable = true;
+    enable = false;
     plugins = with pkgs.wayfirePlugins; [
       wf-shell # panel + background
       wayfire-plugins-extra
@@ -75,48 +79,52 @@
   };
 
   # ---- Ly Display Manager ----
-  services.displayManager.ly = {
-    enable = true;
-    package = pkgs.ly; # TUI -- zig -- https://codeberg.org/AnErrupTion/ly
-    #x11Support = true;
-    settings = {
-      # allow_empty_password = false; # dangerous?
-      animation = "colormix"; # "doom", "matrix", "colormix"
-      animation_timeout_sec = 300; # 5 minutes
-      auth_fails = 3; # special animation looks broken?
-      bg = "0x02000000";
-      # bigclock = "en"; # enlarges the clock -- may not work with some fonts?
-      # blank_box = false; # transparent
-      border_fg = "0x01FFFFFF";
-      box_title = "null"; # text above the box
-      clear_password = true;
-      clock = "%B, %A %d @ %H:%M:%S";
-      colormix_col1 = "0x08FF0000";
-      colormix_col2 = "0x0800FF00";
-      colormix_col3 = "0x080000FF";
-      default_input = "password";
-      error_bg = "0x02000000";
-      error_fg = "0x01FF0000";
-      fg = "0x01FFFFFF";
-      hide_borders = true;
-      hide_version_string = true; # doesnt work?
-      hide_key_hints = true;
-      initial_info_text = "null"; # hostname
-      # input_len = 69;
-      lang = "en";
-      load = true;
-      margin_box_h = 0;
-      margin_box_v = 0;
-      min_refresh_delta = 100; # milliseconds -- default=5
-      # numlock = true;
-      save = true;
-      text_in_center = false; # ugly
-      # tty = 4; # broken? -- could help with UWSM sessions
-      # vi_default_mode = "insert";
-      # vi_mode = true;
-      # ...
+  services.displayManager.ly =
+
+    {
+      enable = false;
+      package = pkgs.ly; # TUI -- zig -- https://codeberg.org/AnErrupTion/ly
+      #x11Support = true;
+      settings = {
+
+        # allow_empty_password = false; # dangerous?
+        animation = "colormix"; # "doom", "matrix", "colormix"
+        animation_timeout_sec = 300; # 5 minutes
+        auth_fails = 3; # special animation looks broken?
+        bg = "0x02000000";
+        # bigclock = "en"; # enlarges the clock -- may not work with some fonts?
+        # blank_box = false; # transparent
+        border_fg = "0x01FFFFFF";
+        box_title = "null"; # text above the box
+        clear_password = true;
+        clock = "%B, %A %d @ %H:%M:%S";
+        colormix_col1 = "0x08FF0000";
+        colormix_col2 = "0x0800FF00";
+        colormix_col3 = "0x080000FF";
+        default_input = "password";
+        error_bg = "0x02000000";
+        error_fg = "0x01FF0000";
+        fg = "0x01FFFFFF";
+        hide_borders = true;
+        hide_version_string = true; # doesnt work?
+        hide_key_hints = true;
+        initial_info_text = "null"; # hostname
+        # input_len = 69;
+        lang = "en";
+        load = true;
+        margin_box_h = 0;
+        margin_box_v = 0;
+        min_refresh_delta = 100; # milliseconds -- default=5
+        # numlock = true;
+        save = true;
+        text_in_center = false; # ugly
+        tty = 4; # broken? -- could help with UWSM sessions
+        # vi_default_mode = "insert";
+        # vi_mode = true;
+        # ...
+      };
     };
-  };
+  #systemd.services."getty@tty4".enable = false;
 
   # ---- Portals (Wayland / X11 integration) ----
 
@@ -155,17 +163,17 @@
   #   "d /persist/rootfs/etc/ 0777 root root -" # for persist changed user password
   # ];
   # live session manager
-  services.logind = {
-    # Built-in option, equivalent to KillUserProcesses=yes
-    killUserProcesses = true;
+  # services.logind = {
+  #   # Built-in option, equivalent to KillUserProcesses=yes
+  #   killUserProcesses = true;
 
-    # Additional runtime and power management tweaks
-    extraConfig = ''
-      RuntimeDirectorySize=4G
-      RemoveIPC=yes
- 
-    '';
-  };
+  #   # Additional runtime and power management tweaks
+  #   extraConfig = ''
+  #     RuntimeDirectorySize=4G
+  #     RemoveIPC=yes
+
+  #   '';
+  # };
   # battery status
   services.upower = {
     enable = true;
@@ -176,12 +184,12 @@
     criticalPowerAction = "Hibernate";
   };
 
-
   environment = {
     systemPackages = with pkgs; [
       busybox
       ly
       mesa
+      virtualgl
       libva-utils
       wayland
       wayland-utils
@@ -189,17 +197,23 @@
       xdg-desktop-portal
       xdg-desktop-portal-gtk
     ];
-
     sessionVariables = {
-      # Wayland default; X11 fallback
+      # Core session type handled by GDM but harmless to keep
       XDG_SESSION_TYPE = "wayland";
+
+      # Toolkit backends
       GDK_BACKEND = "wayland,x11";
       QT_QPA_PLATFORM = "wayland;xcb";
       MOZ_ENABLE_WAYLAND = "1";
-      LIBVA_DRIVER_NAME = "iHD";
-      VDPAU_DRIVER = "va_gl"; # bridges VDPAU → VAAPI if any app expects VDPAU
-      __GLX_VENDOR_LIBRARY_NAME = "mesa";
+
+      # Hardware acceleration \u2014 NVIDIA only
+      LIBVA_DRIVER_NAME = "vdpau"; # VA-API \u2192 VDPAU bridge
+      VDPAU_DRIVER = "nvidia"; # VDPAU backend for NVIDIA
+      __GLX_VENDOR_LIBRARY_NAME = "nvidia";
+      GBM_BACKEND =
+        "nvidia-drm"; # GBM implementation used by Wayland compositors
     };
+
   };
 
   programs.zsh.enable = true;

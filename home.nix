@@ -35,7 +35,7 @@ in
     XDG_SESSION_TYPE = "wayland";
     NIXOS_XDG_OPEN_USE_PORTAL = "1";
     # Optional – smoother GNOME rendering via GPU
-    GSK_RENDERER = "ngl";
+    #GSK_RENDERER = "ngl";
     SHELL = lib.mkForce "zsh";
     EDITOR = "${pkgs.emacs-nox}/bin/emacsclient -nw -a \\ \\";
     GIT_EDITOR = EDITOR;
@@ -63,9 +63,7 @@ in
     };
   };
   # fallback to x11 from wayland
-  xsession = {
-    enable = true;
-  };
+  xsession = { enable = true; };
   # set cursor size and dpi for 4k monitor
   xresources.properties = {
     #"Xcursor.size" = 16;
@@ -168,7 +166,8 @@ in
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
-    wofi
+
+    comma
     xorg.xinit
     unstable.qemu
     #python313Full
@@ -651,6 +650,7 @@ in
   };
   programs.bash = {
     enable = true;
+    #enableVteIntegration = true;
     enableCompletion = false;
     #package = [ pkgs.bashInteractive ];
     initExtra = lib.mkOrder 2000 ''

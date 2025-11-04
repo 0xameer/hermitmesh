@@ -1,15 +1,6 @@
 # # wtf - its not a nixos module
 ## vm says hello
-{ inputs
-, sops
-, nixgl
-, unstable
-, lib
-, config
-, lix-module
-, pkgs
-, callPackage
-, ...
+{ inputs, sops, nixgl, unstable, lib, config, lix-module, pkgs, callPackage, ...
 }:
 
 {
@@ -74,17 +65,15 @@
   #     Use flakes as much as possible as apparently they do a better job at caching
   #     While offline make use of --no-build-nix if there is a problem to disables building a new Nix
   # to be used with vm
-  nix.sshServe =
-    let
-      myKeys = pkgs.fetchurl {
-        url = "https://github.com/0xameer.keys";
-        sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
-      };
-    in
-    {
-      enable = true;
-      keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
+  nix.sshServe = let
+    myKeys = pkgs.fetchurl {
+      url = "https://github.com/0xameer.keys";
+      sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
     };
+  in {
+    enable = true;
+    keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
+  };
 
   nix.settings = {
     #use-xdg-base-directories = true;
@@ -166,7 +155,7 @@
 
   programs.dconf = {
     enable = true;
-   
+
   };
   # Enable the X11 windowing system.
 
@@ -283,13 +272,13 @@
 
   # Enable th  GNOME Desktop Environment
 
-  services = {
-    xserver = {
-      enable = true;
-      layout = "us";
-      xkbVariant = "";
-    };
-  };
+  # services = {
+  #   xserver = {
+  #    # enable = true;
+  #     layout = "us";
+  #     xkbVariant = "";
+  #   };
+  # };
 
   # askpass and zsh
   hardware.pulseaudio.enable = false;
@@ -401,15 +390,13 @@
     tali # poker game
     totem # video player
   ]);
-  environment.shellInit =
-    let
-      allDicts = pkgs.buildEnv {
-        name = "all-dictionaries";
-        paths = builtins.attrValues pkgs.aspellDicts;
-        pathsToLink = [ "/lib" ];
-      };
-    in
-    ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+  environment.shellInit = let
+    allDicts = pkgs.buildEnv {
+      name = "all-dictionaries";
+      paths = builtins.attrValues pkgs.aspellDicts;
+      pathsToLink = [ "/lib" ];
+    };
+  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
   environment.etc."ssl/certs/mozilla.crt" = {
     source = pkgs.fetchurl {
       url = "http://curl.haxx.se/ca/cacert.pem";
@@ -436,7 +423,8 @@
         (ps: with ps; [ jedi-language-server epc python-lsp-server pybindgen ]))
       unstable.enchant
       nixfmt
-
+      util-linux
+      ncurses
       gnomeExtensions.appindicator
       gnomeExtensions.battery-health-charging
       toybox
@@ -502,6 +490,8 @@
       direnv
       inputs.compose2nix.packages.x86_64-linux.default
     ] ++ [ config.boot.kernelPackages.cpupower ];
+
+  programs.screen.enable = true;
   programs.localsend.enable = true;
   programs.localsend.openFirewall = true;
   #programs.extra-container.enable = true;

@@ -132,6 +132,26 @@
         "type": "github"
       }
     },
+    "disko": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1761899396,
+        "narHash": "sha256-XOpKBp6HLzzMCbzW50TEuXN35zN5WGQREC7n34DcNMM=",
+        "owner": "nix-community",
+        "repo": "disko",
+        "rev": "6f4cf5abbe318e4cd1e879506f6eeafd83f7b998",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "disko",
+        "type": "github"
+      }
+    },
     "emacs-overlay": {
       "inputs": {
         "nixpkgs": [
@@ -1407,6 +1427,7 @@
         "ddnPkg": "ddnPkg",
         "devenv": "devenv",
         "devshell": "devshell",
+        "disko": "disko",
         "emacs-overlay": "emacs-overlay",
         "fenix": "fenix",
         "hercules-ci-agent": "hercules-ci-agent",
