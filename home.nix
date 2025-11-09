@@ -25,6 +25,7 @@ in
   imports = [
     ./hm
     inputs.sops-nix.homeManagerModules.sops
+
     #neovim-flake.nixosModules.hm
   ];
 
@@ -62,6 +63,19 @@ in
       generateKey = true;
     };
   };
+  # some free time
+  # sops.templates."ollama-config".content = ''
+  #   {
+  #     "models": [
+  #       {
+  #         "title": "OpenAI (gpt 3.5)",
+  #         "provider": "openai",
+  #         "apiKey": "${config.sops.placeholder.OPENAPI_KEY}",
+  #         "model": "gpt-3.5-turbo-0125"
+  #       },
+  #     ]
+  #   }
+  # '';
   # fallback to x11 from wayland
   xsession = { enable = true; };
   # set cursor size and dpi for 4k monitor

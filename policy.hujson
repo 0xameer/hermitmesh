@@ -1,0 +1,101 @@
+// This tailnet's ACLs are maintained in https://github.com/0xameer/dr460nixed
+{
+	// Define access control lists for users, groups, autogroups, tags,
+	// Tailscale IP addresses, and subnet ranges
+	"acls": [
+
+        // All Tailscale nodes created with tag:ci
+        //  Access to devices tagged prod, all ports
+        {
+
+          "action": "accept",
+          "src": ["tag:ci"],
+          "dst": ["tag:prod:*"]
+
+         },
+		// All tagged devices can access each other
+		{
+			"action": "accept",
+			"src":    ["tag:ci", "tag:vm"],
+			"dst":    ["tag:ci:*", "tag:vm:*"],
+		},
+		// All invited members can access devices tagged tag:vm
+		{
+			"action": "accept",
+			"src":    ["autogroup:shared"],
+			"dst":    ["tag:vm:*"],
+		},
+		// Admin and clients can use exit nodes
+		{
+			"action": "accept",
+			"src":    ["0xameer@github", "autogroup:member"],
+			"dst":    ["autogroup:internet:*"],
+		},
+		// The Tailscale admin can access everything
+		{
+			"action": "accept",
+			"src":    ["0xameer@github"],
+			"dst":    ["*:*"],
+		},
+		// Allow scraping metrics via node_exporter
+		{
+			"action": "accept",
+			"src":    ["100.70.156.39"],
+			"dst":    ["100.66.39.108:8087"],
+		},
+	],
+
+	// Allow the usage of Tailscale SSH - enabling VSCode extension
+	"ssh": [
+		{
+			"action": "accept",
+			"src":    ["autogroup:member", "0xameer@github"],
+			"dst":    ["autogroup:self", "0xameer@github", "tag:ci", "tag:prod", "tag:vm", "tag:connector"],
+			"users":  ["autogroup:nonroot", "root"],
+
+		},
+	],
+
+    "groups": {},
+
+	// Allow my personal devices to use Mullvad exit nodes
+	"nodeAttrs": [{
+		"target": ["0xameer@github", "tag:ci"],
+		"attr":   ["mullvad"],
+	}, {"target": ["*"], "app": {"tailscale.com/app-connectors": [
+		{
+			"name":       "reddit",
+			"connectors": ["tag:connector"],
+			"domains":    ["reddit.com", "*.reddit.com"],
+		},
+		{
+			"name":       "netflix",
+			"connectors": ["tag:ci"],
+			"domains":    ["netflix.com", "*.netflix.com"],
+		},
+	]}}, {
+		// Funnel policy, allowing the use this feature
+		"target": ["autogroup:member", "tag:ci", "tag:vm"],
+		"attr":   ["funnel"],
+	}],
+
+	// Auto approver for connector nodes
+	"autoApprovers": {
+		"routes": {
+			"0.0.0.0/0": ["tag:connector"],
+			"::/0":      ["tag:connector"],
+		},
+	},
+
+	// Define tagOwners via autogroups
+	"tagOwners": {
+		// Tag for connector nodes
+		"tag:connector": ["0xameer@github"],
+		// Admins own devices with tag:ci
+		"tag:ci": ["0xameer@github"],
+		// Admins own devices with tag:vm
+		"tag:vm": ["0xameer@github"],
+        //
+        "tag:prod": ["0xameer@github"],
+	},
+}

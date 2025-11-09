@@ -1,0 +1,28 @@
+spec:
+  inputs:
+    api-key:
+    tailnet:
+    policy-file:
+      default: ./policy.hujson
+---
+
+default:
+  image: golang:latest
+  before_script:
+    - go install tailscale.com/cmd/gitops-pusher@latest
+
+test:
+  stage: test
+  script:
+    - gitops-pusher --policy-file $[[ inputs.policy-file ]] test
+  variables:
+    TS_API_KEY: $[[ inputs.api-key ]]
+    TS_TAILNET: $[[ inputs.tailnet ]]
+
+apply:
+  stage: apply
+  script:
+    - gitops-pusher --policy-file $[[ inputs.policy-file ]] apply
+  variables:
+    TS_API_KEY: $[[ inputs.api-key ]]
+    TS_TAILNET: $[[ inputs.tailnet ]]

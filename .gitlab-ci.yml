@@ -1,27 +1,215 @@
-image: srghma/docker-nixos-with-git-crypt
+include:
+  - template: Security/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/SAST-IaC.gitlab-ci.yml
 
-cache:
-  key: "test00000" # to reset cache - change this key OR clear cache in project settings page
-  paths:
-    - .mycache # gitlab allows only cache dirs that are relative to project root OR /cache (created automatically)
-before_script:
-   - apk update && apk add tailscale
-   - export PATH="/usr/libexec/tailscale:$PATH"
-   - export TS_DEBUG_FIREWALL_MODE=nftables
-   - tailscaled --socket=/run/tailscale/tailscaled.sock --state="mem:" --port=41641 --no-logs-no-support >/dev/null 2>&1 &
-   - tailscale up --auth-key="${tskey-auth-knDgR3hhyN11CNTRL-45TRfMAeSG7pisznyMFtF7qZJtci5GeG}?ephemeral=true&preauthorized=true" --advertise-tags=tag:ci
-  --hostname="gitlab-$(cat /etc/hostname)" --accept-routes
+stages:
+  - pre-lint
+  - lint
+  - pre-build
+  - build
+  - test
+  - deploy
 
-testtest:
+.parallel_template: &parellel_template
+  tags: [nixos, nix, $SYSTEM]
+  parallel: &systems
+    matrix:
+      - SYSTEM: [aarch64-linux, x86_64-linux]
+
+default:
+  image: ctr.cobalt.rocks/cobalt/nix-container-builder/attic:latest
+  tags:
+    - nixos
+    - nix
+  before_script:
+    - if [ ! -d .cache ]; then mkdir .cache; fi
+    - export NIX_CACHE_HOME="$HOME/cache"
+    - mv .cache "$NIX_CACHE_HOME"
+    - attic login upstream https://cache.nebula.arasaka.io "$ATTIC_TOKEN"
+    - attic use upstream:central
+  after_script:
+    - mv "$HOME/cache" .cache
+  cache:
+    - key: cache-x86_64-linux-$CI_COMMIT_REF_SLUG
+      paths:
+        - .cache
+
+kics-iac-sast:
+  before_script: []
+  after_script: []
+  cache: {}
+
+secret_detection:
+  before_script: []
+  after_script: []
+  cache: {}
+
+pre-lint:devshell:
+  <<: *parellel_template
+  stage: pre-lint
   script:
-    - nix-env -i tree
+    - nix build .#devShells.${SYSTEM}.default
+    - attic push upstream:central ./result
+  cache:
+    - key: cache-$SYSTEM-$CI_COMMIT_REF_SLUG
+      paths:
+        - .cache
 
-    - tree --dirsfirst -L 4 /cache
-    - ls -al ./.mycache || true
+lint:nix-fmt:
+  <<: *parellel_template
+  stage: lint
+  allow_failure: true
+  script:
+    - nix fmt -- --ci
 
-    - echo "test" > /cache/test
-    - mkdir -p ./.mycache
-    - echo "test" > ./.mycache/test
+lint:renovate-config-validator:
+  stage: lint
+  image: ghcr.io/renovatebot/renovate:full
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+  before_script: []
+  after_script: []
+  cache: {}
+  tags: []
+  script:
+    - renovate-config-validator $RENOVATE_CONFIG_VALIDATOR_EXTRA_FLAGS
 
-    - tree --dirsfirst -L 4 /cache
-    - ls -al ./.mycache || true
+lint:ansible-lint:
+  stage: lint
+  allow_failure: true
+  script:
+    - cd ansible/
+    - nix develop -c ansible-lint playbook.yaml
+  rules:
+    - changes:
+        paths:
+          - ansible/
+
+lint:flake-checker:
+  stage: lint
+  allow_failure: true
+  script:
+    - nix develop -c flake-checker -f -m --no-telemetry -n 'nixpkgs,nixpkgs-unstable' --condition 'gitRef.startsWith("nixos") && (has(numDaysOld) &&numDaysOld < 30) && owner == "NixOS"'
+
+test:nix:
+  <<: *parellel_template
+  stage: test
+  script:
+    - nix flake check -L --keep-going
+    - nix path-info --all | attic push upstream:central --stdin
+
+test:terraform:
+  stage: test
+  script:
+    - cd terraform
+    - nix develop -c tofu init -backend=false
+    - nix develop -c tofu validate
+  rules:
+    - changes:
+        paths:
+          - terraform/
+
+build:generate-build-jobs:
+  stage: pre-build
+  script:
+    - nix build .#ci.generate-build-jobs
+    - cp -L result generations.yml
+  artifacts:
+    paths: [generations.yml]
+  rules: &build_rules
+    - changes:
+        - hosts/*
+        - hosts/**/*
+        - flake.nix
+        - flake.lock
+        - modules/*
+        - modules/**/*
+        - .sops.yaml
+        - secrets/*
+        - secrets/**/*
+        - keys/*
+        - keys/**/*
+        - pkgs/*
+        - pkgs/**/*
+        - .gitlab-ci.yml
+
+deploy:generate-deploy-jobs:
+  stage: build
+  script:
+    - nix build .#ci.generate-deploy-jobs
+    - cp -L result generations.yml
+  artifacts:
+    paths: [generations.yml]
+  rules: &deploy_rules
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - hosts/*
+        - hosts/**/*
+        - flake.nix
+        - flake.lock
+        - modules/*
+        - modules/**/*
+        - .sops.yaml
+        - secrets/*
+        - secrets/**/*
+        - keys/*
+        - keys/**/*
+        - pkgs/*
+        - pkgs/**/*
+        - .gitlab-ci.yml
+
+# deploy:generate-ansible-jobs:
+#   stage: build
+#   script:
+#     - nix build .#ci.generate-ansible-jobs
+#     - cp -L result gitlab-jobs.yml
+#   artifacts:
+#     paths: [gitlab-jobs.yml]
+#   rules:
+#     - changes:
+#         - ansible/*
+#         - ansible/**/*
+#         - flake.nix
+#         - flake.lock
+#         - ansible/.sops.yaml
+#         - keys/*
+#         - keys/**/*
+#         - pkgs/*
+#         - pkgs/**/*
+#         - .gitlab-ci.yml
+
+build:nix:generations:
+  stage: build
+  trigger:
+    include:
+      - artifact: generations.yml
+        job: build:generate-build-jobs
+  rules: *build_rules
+
+deploy:nix:generations:
+  stage: deploy
+  trigger:
+    include:
+      - artifact: generations.yml
+        job: deploy:generate-deploy-jobs
+  rules: *deploy_rules
+# deploy:ansible:playbook:
+#   stage: deploy
+#   trigger:
+#     include:
+#       - artifact: gitlab-jobs.yml
+#         job: deploy:generate-ansible-jobs
+#   rules:
+#     - changes:
+#         - ansible/*
+#         - ansible/**/*
+#         - flake.nix
+#         - flake.lock
+#         - ansible/.sops.yaml
+#         - keys/*
+#         - keys/**/*
+#         - pkgs/*
+#         - pkgs/**/*
+#         - .gitlab-ci.yml

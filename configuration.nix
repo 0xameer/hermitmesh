@@ -1,6 +1,15 @@
 # # wtf - its not a nixos module
 ## vm says hello
-{ inputs, sops, nixgl, unstable, lib, config, lix-module, pkgs, callPackage, ...
+{ inputs
+, sops
+, nixgl
+, unstable
+, lib
+, config
+, lix-module
+, pkgs
+, callPackage
+, ...
 }:
 
 {
@@ -11,11 +20,11 @@
 
     (inputs.nixopts-search + "/nix/module.nix")
     ./hardware-configuration.nix
-    #./sys/host-rocker-switch.nix
     # ./sys/docker-compose.nix
     # ./sys/postgres.nix
     ./sys/networking.nix
     #./sys/syncthing-ci.nix
+    ./sys/gitlab-runner.nix
     ./sys/display.nix
     inputs.nixos-hardware.nixosModules.lenovo-thinkpad-p52
     inputs.nixos-hardware.nixosModules.common-gpu-nvidia
@@ -65,20 +74,30 @@
   #     Use flakes as much as possible as apparently they do a better job at caching
   #     While offline make use of --no-build-nix if there is a problem to disables building a new Nix
   # to be used with vm
-  nix.sshServe = let
-    myKeys = pkgs.fetchurl {
-      url = "https://github.com/0xameer.keys";
-      sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
+  nix.sshServe =
+    let
+      myKeys = pkgs.fetchurl {
+        url = "https://github.com/0xameer.keys";
+        sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
+      };
+    in
+    {
+      enable = true;
+      keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
     };
-  in {
-    enable = true;
-    keys = pkgs.lib.splitString "\n" (builtins.readFile myKeys);
-  };
 
   nix.settings = {
     #use-xdg-base-directories = true;
     experimental-features = "nix-command flakes";
     #access-tokens = github.com=
+    sandbox = true;
+    system-features = lib.mkForce [
+      "gccarch-x86-64-v3"
+      "benchmark"
+      "big-parallel"
+      "kvm"
+      "nixos-test"
+    ];
     auto-optimise-store = true;
     trusted-users = [ "root" "xameer" ];
     cores = 10; # don't use all available CPUs
@@ -213,6 +232,7 @@
   #   user = "xameer";
   # };
   # self hosting
+  # enable minio and atticd and put it in a module
   services.nginx = {
     enable = true;
     recommendedProxySettings = true;
@@ -244,19 +264,40 @@
       WHOOGLE_CONFIG_THEME = "dark";
     };
   };
-  #  age.secrets.vpn-preauth.file = ../secrets/vpn-preauth.age;
+  # comes wuth the list of files in agenixSecrets modules.
+  #age.secrets.tailscale-key.file = ./secrets/tailscale-key.age;
   services.tailscale = {
     enable = true;
-    #    authKeyFile = config.age.secrets.vpn-preauth.path;
-    #   extraUpFlags = [
-    #   "--login-server=https://your-instance" # if you use a non-default tailscale coordinator
-    #   "--accept-dns=false" # if its' a server you prolly dont need magicdns
-    # ];
-    #authKeyFile = "/run/secrets/tailscale_key";
+    #authKeyFile = config.age.secrets.tailscale-key.path;
+    authKeyFile = tailscale-key:$ {
+      config.age.secrets."tailscale-key".path}";
     extraDaemonFlags = [ "--no-logs-no-support" ];
     useRoutingFeatures =
       "both"; # this could be: "none", "client", "server", "both".
   };
+
+  systemd.services.tailscale-autoconnect = {
+    after = [ "network-pre.target" "tailscale.service" ];
+    wants = [ "network-pre.target" "tailscale.service" ];
+    wantedBy = [ "multi-user.target" ];
+
+    serviceConfig.Type = "oneshot";
+    script = with pkgs; ''
+      # wait for tailscaled to settle
+      sleep 2
+
+      # check if we are already authenticated to tailscale
+      status="$(${tailscale}/bin/tailscale status -json | ${jq}/bin/jq -r .BackendState)"
+      if [ $status = "Running" ]; then # if so, then do nothing
+        exit 0
+      fi
+
+      # otherwise authenticate with tailscale
+      export tailscaleAuth=$(cat /run/agenix/tailscale-key)
+      ${pkgs.tailscale}/bin/tailscale up -authkey ${tailscaleAuth}
+    '';
+  };
+
   # Set Tailscale UDP as they do not stick and I have not figured out how to make ethtool settings stick.
   services.tailscale.interfaceName =
     "tailscale0"; # Tailscale Exit Nodes expect a powerful modern CPU, this could hammer your CPU with enough traffic!
@@ -265,384 +306,400 @@
   #   rules."50-tailscale" = {
   #     onState = [ "routable" ];
   #     script = ''
-  #       "${pkgs.ethtool} NETDEV=$(ip -o route get 8.8.8.8 | cut -f 5 -d " ") | -K enp5s0 rx-udp-gro-forwarding on rx-gro-list off
-  #     '';
-  #   };
-  # };
+  #       "${pkgs.ethtool} NETDEV = $(ip - o route get 8.8 .8 .8 | cut - f 5 - d " ") | - K enp5s0 rx-udp-gro-forwarding on rx-gro-list off
+        #     '';
+        #   };
+        # };
 
-  # Enable th  GNOME Desktop Environment
+        # Enable th  GNOME Desktop Environment
 
-  # services = {
-  #   xserver = {
-  #    # enable = true;
-  #     layout = "us";
-  #     xkbVariant = "";
-  #   };
-  # };
+        # services = {
+        #   xserver = {
+        #    # enable = true;
+        #     layout = "us";
+        #     xkbVariant = "";
+        #   };
+        # };
 
-  # askpass and zsh
-  hardware.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-  # services.pipewire = {
-  #   enable = true;
-  #   alsa.enable = true;
-  #   alsa.support32Bit = true;
-  #   pulse.enable = true;
-  # };
-  #users.groups.docker.members = [ "xameer" ];
-  # users.groups.podman = {
-  #   gid = 10;
-  #   members = [ "xameer" ];
-  # };
-  # users = {
-  #   groups.podman = { gid = 31000; };
-  #   users.podman = {
-  #     uid = 31000;
-  #     linger = false;
-  #     group = "podman";
-  #     home = "/home/podman";
-  #     createHome = true;
-  #     subUidRanges = [{
-  #       count = 65536;
-  #       startUid = 615536;
-  #     }];
-  #     subGidRanges = [{
-  #       count = 65536;
-  #       startGid = 615536;
-  #     }];
-  #   };
-  # };
-  users.defaultUserShell = lib.mkForce pkgs.zsh;
-  users.users.nginx.extraGroups = [ "acme" ];
-  # users.groups.podman = {
-  #   gid = 972;
-  #   members = [ "xameer" ];
-  # };
-
-  users.users.xameer = {
-    isNormalUser = true;
-    shell = lib.mkForce pkgs.zsh;
-    description = "xameer";
-    extraGroups =
-      [ "networkmanager" "wheel" "video" "libvirtd" "libvirt" "qemu-libvirtd" ];
-
-    packages = with pkgs;
-      [
-        firefox
-        #  thunderbird
-      ];
-  };
-
-  # Allow unfree packages
-  nixpkgs.config = {
-    allowUnfree = true;
-    #cudaSupport = true;
-    #nvidia.acceptLicense = true;
-    permittedInsecurePackages =
-      [ "python3.12-apache-airflow-2.7.3" "jitsi-meet-1.0.8043" ];
-    # set true for building non- x86_64-lunux pkgs
-    allowUnsupportedSystem = false;
-
-  };
-
-  # services.keyd = {
-  #   enable = true;
-  # };
-
-  # # Optional, but makes sure that when you type the make palm rejection work with keyd
-  # # https://github.com/rvaiya/keyd/issues/723
-  # environment.etc."libinput/local-overrides.quirks".text = ''
-  #   [Serial Keyboards]
-  #   MatchUdevType=keyboard
-  #   MatchName=keyd virtual keyboard
-  #   AttrKeyboardIntegration=internal
-  # '';
-  # Exclude Core Apps From Being Installed.
-  environment.variables = {
-    NIX_SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
-    SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
-    CURL_CA_BUNDLE = "/etc/ssl/certs/ca-bundle.crt";
-    GIT_SSL_CAINFO = "/etc/ssl/certs/ca-bundle.crt";
-    PKG_CONFIG_PATH = "${pkgs.openssl_3}/lib/pkgconfig";
-
-  };
-
-  environment.gnome.excludePackages = (with pkgs; [
-    atomix # puzzle game
-    cheese # webcam tool
-    epiphany # web browser
-    evince # document viewer
-    geary # email reader
-    gedit # text editor
-    #gnome-characters
-    gnome-music
-    gnome-photos
-    gnome-maps
-    gnome-calculator
-    gnome-contacts
-    gnome-text-editor
-    gnome-calendar # Exclude the GNOME Calendar
-    gnome-weather # Exclude GNOME Weather
-    #gnome-terminal
-    gnome-tour
-    hitori # sudoku game
-    iagno # go game
-    tali # poker game
-    totem # video player
-  ]);
-  environment.shellInit = let
-    allDicts = pkgs.buildEnv {
-      name = "all-dictionaries";
-      paths = builtins.attrValues pkgs.aspellDicts;
-      pathsToLink = [ "/lib" ];
-    };
-  in ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
-  environment.etc."ssl/certs/mozilla.crt" = {
-    source = pkgs.fetchurl {
-      url = "http://curl.haxx.se/ca/cacert.pem";
-      sha256 = "o/Mowh453dHyvhzqQ6wN7IGeqiCpBCXX2pAaEVMbOqU=";
-    };
-    mode = "444";
-  };
-
-  environment.etc."aspell.conf".text = ''
-    dict-dir ${
-      pkgs.aspellWithDicts (ps: with ps; [ en-science en-computers hi en ])
-    }/lib/aspell
-  '';
-  environment.extraInit = ''
-    export PATH="$HOME/.local/bin:$PATH"
-  '';
-  environment.localBinInPath = true;
-  #environment.sessionVariables = { };
-
-  environment.systemPackages = with pkgs;
-    [
-      (aspellWithDicts (ps: with ps; [ cs en ]))
-      (python3.withPackages
-        (ps: with ps; [ jedi-language-server epc python-lsp-server pybindgen ]))
-      unstable.enchant
-      nixfmt
-      util-linux
-      ncurses
-      gnomeExtensions.appindicator
-      gnomeExtensions.battery-health-charging
-      toybox
-      curlWithGnuTls
-      mkcert
-      hping
-      #step-ca
-      tlsrpt-reporter
-      openssl_3
-      pkg-config
-      #sysprof
-      fastfetch
-      multimarkdown
-      nix-index
-      nix-doc
-      #fails to buil despite allowing
-      #unstable.python312.apache-airflow-2.7.3
-      osquery
-      (builtins.getFlake "github:vst/opsops").packages.x86_64-linux.default
-      #(builtins.getFlake "github:cachix/secretspec").packages.x86_64-linux.default
-      dbus
-      simpleDBus
-      pkg-config
-      #vllm
-      #snowflake-connector-python
-      #gnomeExtensions.appindicator
-
-      toybox
-      lshw-gui
-      #powertop
-      s-tui
-      nix-prefetch-docker
-      skopeo
-      #apache-airflow
-      cached-nix-shell
-      #websurfx
-      agate
-      pass
-      trivy
-      ethtool
-      networkd-dispatcher
-      wander
-      docker-compose
-      inputs.ddnPkg.packages.${system}.default
-      #it-nomad
-
-      # docker-image-x86_64-linux = pkgs.pkgsCross.x86_64-linux.callPackage ./nix/docker-connector.nix { };
-      #ublish-docker-image = pkgs.callPackage ./scripts/publish-docker-image.nix {
-      #   docker-images = [
-      #     docker-image-aarch64-linux
-      #     docker-image-x86_64-linux
-      #   ];
+        # askpass and zsh
+        hardware.pulseaudio.enable = false;
+      security.rtkit.enable = true;
+      # services.pipewire = {
+      #   enable = true;
+      #   alsa.enable = true;
+      #   alsa.support32Bit = true;
+      #   pulse.enable = true;
+      # };
+      #users.groups.docker.members = [ "xameer" ];
+      # users.groups.podman = {
+      #   gid = 10;
+      #   members = [ "xameer" ];
+      # };
+      # users = {
+      #   groups.podman = { gid = 31000; };
+      #   users.podman = {
+      #     uid = 31000;
+      #     linger = false;
+      #     group = "podman";
+      #     home = "/home/podman";
+      #     createHome = true;
+      #     subUidRanges = [{
+      #       count = 65536;
+      #       startUid = 615536;
+      #     }];
+      #     subGidRanges = [{
+      #       count = 65536;
+      #       startGid = 615536;
+      #     }];
+      #   };
+      # };
+      users.defaultUserShell = lib.mkForce pkgs.zsh;
+      users.users.nginx.extraGroups = [ "acme" ];
+      # users.groups.podman = {
+      #   gid = 972;
+      #   members = [ "xameer" ];
       # };
 
-      zsh-you-should-use
-      pass-wayland
-      oath-toolkit
-      python311Full
-      pipx
-      gcc
-      sqlite
-      python311Packages.setuptools
-      direnv
-      inputs.compose2nix.packages.x86_64-linux.default
-    ] ++ [ config.boot.kernelPackages.cpupower ];
+      users.users.xameer = {
+        isNormalUser = true;
+        shell = lib.mkForce pkgs.zsh;
+        description = "xameer";
+        extraGroups =
+          [ "networkmanager" "wheel" "video" "libvirtd" "libvirt" "qemu-libvirtd" ];
 
-  programs.screen.enable = true;
-  programs.localsend.enable = true;
-  programs.localsend.openFirewall = true;
-  #programs.extra-container.enable = true;
+        packages = with pkgs;
+          [
+            firefox
+            #  thunderbird
+          ];
+      };
 
-  programs.nbd.enable = true;
+      #  nixpkgs.hostPlatform.gcc.arch = "x86-64-v3";
+      # nix.buildMachines = [{
+      #   hostName = "localhost";
+      #   systems = [ "x86_64-linux" ];
+      #   supportedFeatures =
+      #     [ "gccarch-x86-64-v3" "benchmark" "big-parallel" "kvm" "nixos-test" ];
+      #   maxJobs = 20;
+      # }];
+      nix.distributedBuilds = true;
+      # Allow unfree packages
+      nixpkgs.config = {
+        allowUnfree = true;
+        #cudaSupport = true;
+        #nvidia.acceptLicense = true;
+        permittedInsecurePackages =
+          [ "python3.12-apache-airflow-2.7.3" "jitsi-meet-1.0.8043" ];
+        # set true for building non- x86_64-lunux pkgs
+        allowUnsupportedSystem = false;
 
-  programs.nix-ld.enable = true;
-  programs.nix-ld.libraries = with pkgs; [
-    hadoop
-    zlib
-    dbus
-    simpleDBus
-    openssl
-    stdenv.cc.cc
-  ];
-  # fix interface names
-  # programs.captive-browser = {
-  #   enable = true;
-  #   # after plugging router
-  #   #bindInterface = true;
-  #   #interface = "wlp2s0";
-  # };
+      };
 
-  programs.mosh = {
-    enable = true;
-    openFirewall = true;
-    #withUtemper = true;
-  };
-  # for nix buo;d machines
+      # services.keyd = {
+      #   enable = true;
+      # };
 
-  programs.zsh.enable = true;
-  programs.starship.enable = true;
-  # Some programs need SUID wrappers, can be configured further or are
-  # started in user sessions.
-  # programs.mtr.enable = true;
+      # # Optional, but makes sure that when you type the make palm rejection work with keyd
+      # # https://github.com/rvaiya/keyd/issues/723
+      # environment.etc."libinput/local-overrides.quirks".text = ''
+      #   [Serial Keyboards]
+      #   MatchUdevType=keyboard
+      #   MatchName=keyd virtual keyboard
+      #   AttrKeyboardIntegration=internal
+      # '';
+      # Exclude Core Apps From Being Installed.
+      environment.variables = {
+        NIX_SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+        SSL_CERT_FILE = "/etc/ssl/certs/ca-bundle.crt";
+        CURL_CA_BUNDLE = "/etc/ssl/certs/ca-bundle.crt";
+        GIT_SSL_CAINFO = "/etc/ssl/certs/ca-bundle.crt";
+        PKG_CONFIG_PATH = "${pkgs.openssl_3}/lib/pkgconfig";
 
-  # Basic #
-  # env | grep SSH.
-  #  xprop _NET_WM_PID | sed 's/_NET_WM_PID(CARDINAL) = //'
+      };
 
-  # environment.etc."containers/registries.conf".text = lib.mkDefault ''
-  #   [registries.search]
-  #   registries = ['docker.io']
-  # '';
-  virtualisation.containers.enable = true;
+      environment.gnome.excludePackages = (with pkgs; [
+        atomix # puzzle game
+        cheese # webcam tool
+        epiphany # web browser
+        evince # document viewer
+        geary # email reader
+        gedit # text editor
+        #gnome-characters
+        gnome-music
+        gnome-photos
+        gnome-maps
+        gnome-calculator
+        gnome-contacts
+        gnome-text-editor
+        gnome-calendar # Exclude the GNOME Calendar
+        gnome-weather # Exclude GNOME Weather
+        #gnome-terminal
+        gnome-tour
+        hitori # sudoku game
+        iagno # go game
+        tali # poker game
+        totem # video player
+      ]);
+      environment.shellInit =
+        let
+          allDicts = pkgs.buildEnv {
+            name = "all-dictionaries";
+            paths = builtins.attrValues pkgs.aspellDicts;
+            pathsToLink = [ "/lib" ];
+          };
+        in
+        ''export ASPELL_CONF="dict-dir ${allDicts}/lib/aspell"'';
+      environment.etc."ssl/certs/mozilla.crt" = {
+        source = pkgs.fetchurl {
+          url = "http://curl.haxx.se/ca/cacert.pem";
+          sha256 = "o/Mowh453dHyvhzqQ6wN7IGeqiCpBCXX2pAaEVMbOqU=";
+        };
+        mode = "444";
+      };
 
-  virtualisation.docker = {
-    enable = true;
-    extraPackages = [ pkgs.openssh ];
-    # daemon.settings = {
-    #   fixed-cidr-v6 = "fd00::/80";
-    #   ipv6 = true;
-    # };
-  };
-  # virtualisation.docker.rootless = {
-  #   enable = true;
-  #   package = pkgs.docker_26;
-  #   setSocketVariable = true;
-  # };
-  system.activationScripts = {
-    postgresqlMkdir = {
-      text = "mkdir -p /run/postgresql && chmod o+w /run/postgresql";
-      deps = [ ];
-    };
-  };
+      environment.etc."aspell.conf".text = ''
+        dict-dir ${
+          pkgs.aspellWithDicts (ps: with ps; [ en-science en-computers hi en ])
+        }/lib/aspell
+      '';
+      environment.extraInit = ''
+        export PATH="$HOME/.local/bin:$PATH"
+      '';
+      environment.localBinInPath = true;
+      #environment.sessionVariables = { };
 
-  services.sftpgo.settings.httpd.bindings = [{
-    address = "0.0.0.0";
-    port = 8081;
-  }];
+      environment.systemPackages = with pkgs;
+        [
+          (aspellWithDicts (ps: with ps; [ cs en ]))
+          (python3.withPackages
+            (ps: with ps; [ jedi-language-server epc python-lsp-server pybindgen ]))
+          unstable.enchant
+          nixfmt
+          attic-client
+          util-linux
+          ncurses
+          gnomeExtensions.appindicator
+          gnomeExtensions.battery-health-charging
+          toybox
+          curlWithGnuTls
+          mkcert
+          hping
+          #step-ca
+          tlsrpt-reporter
+          openssl_3
+          pkg-config
+          #sysprof
+          fastfetch
+          multimarkdown
+          nix-index
+          nix-doc
+          #fails to buil despite allowing
+          #unstable.python312.apache-airflow-2.7.3
+          osquery
+          (builtins.getFlake "github:vst/opsops").packages.x86_64-linux.default
+          #(builtins.getFlake "github:cachix/secretspec").packages.x86_64-linux.default
+          dbus
+          simpleDBus
+          pkg-config
+          #vllm
+          #snowflake-connector-python
+          #gnomeExtensions.appindicator
 
-  # ### don't Enable TLP for dynamic power management, just clean the gens
+          toybox
+          lshw-gui
+          #powertop
+          s-tui
+          nix-prefetch-docker
+          skopeo
+          #apache-airflow
+          cached-nix-shell
+          #websurfx
+          agate
+          pass
+          trivy
+          ethtool
+          networkd-dispatcher
+          wander
+          docker-compose
+          inputs.ddnPkg.packages.${system}.default
+          #it-nomad
 
-  ### Intel GPU tools for monitoring/diagnostics
+          # docker-image-x86_64-linux = pkgs.pkgsCross.x86_64-linux.callPackage ./nix/docker-connector.nix { };
+          #ublish-docker-image = pkgs.callPackage ./scripts/publish-docker-image.nix {
+          #   docker-images = [
+          #     docker-image-aarch64-linux
+          #     docker-image-x86_64-linux
+          #   ];
+          # };
 
-  # port mapping
+          zsh-you-should-use
+          pass-wayland
+          oath-toolkit
+          python311Full
+          pipx
+          gcc
+          sqlite
+          python311Packages.setuptools
+          direnv
+          inputs.compose2nix.packages.x86_64-linux.default
+        ] ++ [ config.boot.kernelPackages.cpupower ];
+      documentation.nixos.enable = false;
+      programs.screen.enable = true;
+      programs.localsend.enable = true;
+      programs.localsend.openFirewall = true;
+      #programs.extra-container.enable = true;
 
-  # dymanic let nm handle it.
-  #networking.defaultGateway = "10.168.146.157";
-  # my router/mobile  doesnt allow bridge enslaving
-  # networking.bridges.br0.interfaces = [ "wlp0s20f3" ];
+      programs.nbd.enable = true;
+      # for network export of disk with peers
+      # services.nbd.server = {
+      #   enable = (lib.length (lib.attrNames config.services.nbd.server.exports))
+      #     > 0;
+      #   listenAddress = "0.0.0.0";
+      #   # exports zvol
+      # };
+      programs.nix-ld.enable = true;
+      programs.nix-ld.libraries = with pkgs; [
+        hadoop
+        zlib
+        dbus
+        simpleDBus
+        openssl
+        stdenv.cc.cc
+      ];
+      # fix interface names
+      # programs.captive-browser = {
+      #   enable = true;
+      #   # after plugging router
+      #   #bindInterface = true;
+      #   #interface = "wlp2s0";
+      # };
 
-  services.pixiecore = {
-    enable = true;
-    openFirewall = true;
-    dhcpNoBind = true;
-    kernel = "https://boot.netboot.xyz";
-  };
-  services.sysprof.enable = true;
-  # for wireless interface
+      programs.mosh = {
+        enable = true;
+        openFirewall = true;
+        #withUtemper = true;
+      };
+      # for nix buo;d machines
 
-  services.avahi = { enable = false; };
+      programs.zsh.enable = true;
+      programs.starship.enable = true;
+      # Some programs need SUID wrappers, can be configured further or are
+      # started in user sessions.
+      # programs.mtr.enable = true;
 
-  #services.cpupower-gui.enable = true;
-  #services.s6-init.enable = true;
-  services.openssh = {
-    enable = true;
-    #allow pubkey auth and disallow pwd auth for remote login from phone, although jucicessh is enough for droid
-    allowSFTP = true;
-    extraConfig = ''
-      Match Group sftponly
-        ChrootDirectory /home/%u
-        ForceCommand internal-sftp
-        AllowTcpForwarding no
-    '';
-    # tcp keep alive is not allowed
-    #virtualisation.forwardPorts = [{ from = "host"; host.port = 2222; guest.port = 22; }];
-  };
-  services.transmission = {
-    enable = true; # Enable transmission daemon
-    openRPCPort = true; # Open firewall for RPC
-    settings = {
-      #Override default settings
-      rpc-bind-address = "0.0.0.0"; # Bind to own IP
-      rpc-whitelist =
-        "127.0.0.1,10.0.0.1"; # Whitelist your remote machine (10.0.0.1 in this example)
-    };
-  };
-  services.undervolt.turbo = 1;
-  #services.hoogle.enable = true;
-  services.readarr.enable = true;
-  # services.readarr.settings = {
-  #   port = 8787;
-  #   #dataDir = "/var/lib/readarr";
-  #   user = "readarr";
-  #   #group = "readarr";
-  # };
+      # Basic #
+      # env | grep SSH.
+      #  xprop _NET_WM_PID | sed 's/_NET_WM_PID(CARDINAL) = //'
 
-  programs.git.enable = true;
-  #services.emacs.enable = true;
+      # environment.etc."containers/registries.conf".text = lib.mkDefault ''
+      #   [registries.search]
+      #   registries = ['docker.io']
+      # '';
+      virtualisation.containers.enable = true;
 
-  programs.gnupg.agent = {
-    enable = true;
-    pinentryPackage = pkgs.pinentry-gnome3;
-    enableSSHSupport = true;
-  };
-  programs.gnupg.package = pkgs.gnupg.override {
-    pinentry = pkgs.pinentry-gnome3;
-    guiSupport = false;
-  };
+      virtualisation.docker = {
+        enable = true;
+        extraPackages = [ pkgs.openssh ];
+        # daemon.settings = {
+        #   fixed-cidr-v6 = "fd00::/80";
+        #   ipv6 = true;
+        # };
+      };
+      # virtualisation.docker.rootless = {
+      #   enable = true;
+      #   package = pkgs.docker_26;
+      #   setSocketVariable = true;
+      # };
+      system.activationScripts = {
+        postgresqlMkdir = {
+          text = "mkdir -p /run/postgresql && chmod o+w /run/postgresql";
+          deps = [ ];
+        };
+      };
 
-  hardware.system76.power-daemon.enable = true;
+      services.sftpgo.settings.httpd.bindings = [{
+        address = "0.0.0.0";
+        port = 8081;
+      }];
 
-  services.power-profiles-daemon.enable = false; # ppd, not default
+      # ### don't Enable TLP for dynamic power management, just clean the gens
 
-  # This value determines the NixOS release from which the default
-  # settings for stateful data, like file locations and database versions
-  # on your system were taken. It‘s perfectly fine and recommended to leave
-  # this value at the release version of the first install of this system.
-  # Before changing this value read the documentation for this option
-  # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
-  system.stateVersion = "23.05"; # Did you read the comment?
+      ### Intel GPU tools for monitoring/diagnostics
 
-}
+      # port mapping
+
+      # dymanic let nm handle it.
+      #networking.defaultGateway = "10.168.146.157";
+      # my router/mobile  doesnt allow bridge enslaving
+      # networking.bridges.br0.interfaces = [ "wlp0s20f3" ];
+
+      services.pixiecore = {
+        enable = true;
+        openFirewall = true;
+        dhcpNoBind = true;
+        kernel = "https://boot.netboot.xyz";
+      };
+      services.sysprof.enable = true;
+      # for wireless interface
+
+      services.avahi = { enable = false; };
+
+      #services.cpupower-gui.enable = true;
+      #services.s6-init.enable = true;
+      services.openssh = {
+        enable = true;
+        #allow pubkey auth and disallow pwd auth for remote login from phone, although jucicessh is enough for droid
+        allowSFTP = true;
+        extraConfig = ''
+          Match Group sftponly
+            ChrootDirectory /home/%u
+            ForceCommand internal-sftp
+            AllowTcpForwarding no
+        '';
+      };
+      # services.transmission = {
+      #   enable = true; # Enable transmission daemon
+      #   openRPCPort = true; # Open firewall for RPC
+      #   settings = {
+      #     #Override default settings
+      #     rpc-bind-address = "0.0.0.0"; # Bind to own IP
+      #     rpc-whitelist =
+      #       "127.0.0.1,10.0.0.1"; # Whitelist your remote machine (10.0.0.1 in this example)
+      #   };
+      # };
+      services.undervolt.turbo = 1;
+      #services.hoogle.enable = true;
+      services.readarr.enable = false;
+      # services.readarr.settings = {
+      #   port = 8787;
+      #   #dataDir = "/var/lib/readarr";
+      #   user = "readarr";
+      #   #group = "readarr";
+      # };
+
+      programs.git.enable = true;
+      #services.emacs.enable = true;
+
+      programs.gnupg.agent = {
+        enable = true;
+        pinentryPackage = pkgs.pinentry-gnome3;
+        enableSSHSupport = true;
+      };
+      programs.gnupg.package = pkgs.gnupg.override {
+        pinentry = pkgs.pinentry-gnome3;
+        guiSupport = false;
+      };
+
+      hardware.system76.power-daemon.enable = true;
+
+      services.power-profiles-daemon.enable = false; # ppd, not default
+
+      # This value determines the NixOS release from which the default
+      # settings for stateful data, like file locations and database versions
+      # on your system were taken. It‘s perfectly fine and recommended to leave
+      # this value at the release version of the first install of this system.
+      # Before changing this value read the documentation for this option
+      # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
+      system.stateVersion = "23.05"; # Did you read the comment?
+
+    }

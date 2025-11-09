@@ -10,6 +10,7 @@
     inputs@{ self
     , nixpkgs
     , sops-nix
+    , agenix
     , nixos-hardware
     , opsops
     , arion
@@ -48,9 +49,22 @@
         nix-config = self;
         pkgs-stable = inputs.nixpkgs-stable.legacyPackages.${system};
       };
+      # Nix function which takes a userHome optional argument, which has a default,
+      #and files, which is an object where we link our file references in secrets.nix
+      #to actual encrypted files created by the agenix -e command.
+      agenixSecrets = { userHome ? "/home/xameer", files, }: {
+        age = {
+          identityPaths = [
+            "/etc/ssh/ssh_host_ed25519_key"
+            "/etc/ssh/ssh_host_rsa_key"
+            "${userHome}/.ssh/id_rsa"
+          ];
 
-      nameOf = path:
-        replaceStrings [ ".nix" ] [ "" ] (baseNameOf (toString path));
+          secrets = files;
+        };
+      };
+      # nameOf = path:
+      #   replaceStrings [ ".nix" ] [ "" ] (baseNameOf (toString path));
       unstable = import nixpkgs-unstable {
         inherit system;
         config.allowBroken = true;
@@ -78,22 +92,37 @@
         sops-nix.nixosModules.sops
         lix-module.nixosModules.default
         disko.nixosModules.disko
+        agenix.nixosModules.default
         #lix-module.overlays.lixFromNixpkgs
         ./configuration.nix
         (import ./overlays)
+        (agenixSecrets {
+          files = {
+            # do this for k3s for starters
+            "tailscale-key".file = ./secrets/tailscale-key.age;
+            "thinkpadTest-vm".file = ./secrets/thinkpadTest-vm-64.age;
+            "authentication-token".file =
+              ./secrets/gitlab-runner/authentication-token.age;
+            "shell-token".file = ./secrets/gitlab-runner/shell-token.age;
+            "kubernetes-token".file =
+              ./secrets/gitlab-runner/kubernetes-token.age;
+            # todo docker token
+          };
+        })
 
-        # make home-manager as a module of nixos
-        # so that home-manager configuration will be deployed automatically when executing `nixos-rebuild switch`
         home-manager.nixosModules.home-manager
         {
           home-manager.useGlobalPkgs = true;
           home-manager.useUserPackages = true;
 
-          home-manager.sharedModules =
-            [ sops-nix.homeManagerModules.sops nvf.homeManagerModules.default ];
+          home-manager.sharedModules = [
+            agenix.homeManagerModules.default
+            sops-nix.homeManagerModules.sops
+            nvf.homeManagerModules.default
+          ];
           home-manager.extraSpecialArgs = {
             flake-inputs = inputs // { inherit nixpkgsFor; };
-            inherit inputs rycee-nurpkgs system unstable nixgl nvf;
+            inherit inputs rycee-nurpkgs system unstable nixgl agenix nvf;
           };
           home-manager.backupFileExtension = "hm-backup";
 
@@ -205,16 +234,17 @@
 
           # # Make VM output to the terminal instead of a separate window
           # virtualisation.vmVariant.virtualisation.graphics = false;
+          # todo add secrets
           system.stateVersion = "25.05";
           imports = [
             ./sys/runner.nix
             ./sys/monitor.nix
-            ./zecrets.nix
+            #./zecrets.nix
             inputs.sops-nix.nixosModules.sops
           ];
           # fix gitlab runner name has to be same as specified in secrets.yaml
-          registrationConfigFile =
-            config.sops.secrets.gitlab-runner-reg-config.path;
+          # registrationConfigFile =
+          #   config.sops.secrets.gitlab-runner-reg-config.path;
 
           services.gitlab-runner2.enable = true;
           services.gitlab-runner2.registrationConfigFile =
@@ -276,6 +306,7 @@
                 }
               ];
             };
+            #age.secrets.tailscale-key.file = ../secrets/tailscale-key.age;
             tokenFile = config.sops.secrets.k3s_token.path;
             serverAddr = "https://srv-cloud-0:6443";
             gracefulNodeShutdown = {
@@ -328,10 +359,9 @@
           };
           programs.git.enable = true;
 
-          virtualisation.kvm.enable = true;
           virtualisation.vmVariant = {
             # why
-            virtualisation.graphics = false;
+
             # ssh using empty password as root
             services.openssh = {
               enable = true;
@@ -345,13 +375,28 @@
 
             users.users.root.hashedPassword = "";
 
-            virtualisation = {
+            virtualisation = { lib, ... }: {
+              #due to  disko
+              diskimage = null;
+              useDefaultFilesystems = false;
+              # diisables the default /, /boot, swap layout
+              #that qemu-vm.nix would otherwise provide.
+              # diskimage =null; prevents NixOS from creating
+              #its own default qcow2 \u2014 instead, Disko generates
+              #it dynamically in $tmp.
+              # end of disko props
+              diskSize = 40960;
+              #         System mounts from Disko
+
+              # ram
               memorySize = 8192;
               cores = 5;
+              graphics = false;
               #useNixStoreImage = true;
               # build is slow for ipxe boot
-              useBootLoader = false;
+              qemu.diskInterface = "virtio";
               directBoot.enable = true;
+              useBootLoader = false;
             };
           };
 
@@ -433,10 +478,12 @@
         # to test the builds
         thinkpadTest-vm = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
+
           specialArgs = {
             inherit inputs system nixgl unstable rycee-nurpkgs nix2container
-              lix-module;
+              disko lix-module;
           };
+
           #add to ssh.nix
           # matchBlocks = {
           # "github.com" = {
@@ -452,12 +499,13 @@
           # };
           #end
           modules = sharedModules ++ [{
+            disabledModules = [ ./hardware-configuration.nix ];
             virtualisation.libvirtd.enable = true;
             # 	    virtualisation.libvirtd.qemu.verbatimConfig = ''
             #   lock_manager = "lockd"
             # '';
 
-            virtualisation.vmVariant = {
+            virtualisation.vmVariant = { lib, ... }: {
               virtualisation = {
                 docker = {
                   enable = true;
@@ -484,7 +532,9 @@
                 # nic vent over for linux bridges for wireless
                 # one netdev user / port few
                 #Splitting is especially safer if you interpolate variables or paths containing spaces or commas
-                #, since Nix won\u2019t try to escape or join them incorrectly.
+                #, since Nix wont try to escape or join them incorrectly.
+                # from disko
+
                 qemu.networkingOptions = [
                   # forwards connections from the vm localhost to the remote guest.connect with the host's SSH service (port 22)
                   #by accessing the localhost's port 2222
@@ -498,12 +548,11 @@
                 qemu.options = [
                   # bad line created a write lock dont ever use it, without overlay, even with ooverly
                   #shared writelock ll cause inconsistencies on concurrent write
-                  #"-drive file=./run-thinkpad-vm.qcow2,format=qcow2,cache=writeback,discard=unmap,if=virtio,index=2,id=drive0"
-                  # "-device virtio-blk-pci,addr=0x4.0,id=virtio-disk0,drive=drive0 "
-                  # "-drive file=./thinkpad-overlay.qcow2,format=qcow2,backing_file=/nix/store/<hash>-nixos-thinkpad.qcow2,cache=writeback,discard=unmap,if=virtio"
+                  # taken care of by cache
                   "-device virtio-balloon-pci,id=balloon0"
-                  "-enable-kvm"
+                  #"-enable-kvm"
                   "-machine type=pc,accel=kvm"
+                  "-m 4096"
                   # with tcg it contradics kvm accel, which speed it up
                   # tcg- a software-based CPU emulator within QEMU, its very slow
                   "-cpu host,migratable=off"
@@ -522,6 +571,7 @@
                   "-chardev qemu-vdagent,id=ch1,name=vdagent,clipboard=on"
                   "-display gtk,gl=on"
                 ];
+                # gets mounted on tmp, not persistent yet
                 sharedDirectories = {
                   # ssh daemon fails to load , ll copy from host to vm
                   # keys = {
@@ -572,11 +622,8 @@
                   };
                 };
               };
-
-              swapDevices = [{
-                device = "/var/lib/swapfile";
-                size = 8192; # size in MB (8GB)
-              }];
+              # partitions Automatically populated from Disko
+              # share host's nix/store
               nix.settings = {
                 substituters = [
                   " https://cache.nixos.org ssh://xameer@thinkpad-1:22"
@@ -585,9 +632,23 @@
                 trusted-substituters =
                   [ "https://cache.nixos.org ssh://xameer@thinkpad-1:22" ];
               };
+              # fileSystems."/boot".device =
+              #   lib.mkForce "/dev/disk/by-partlabel/disk-main-ESP";
+              hardware.graphics.enable = true;
+
+              # no bios uefi Disko determines and mounts /boot
+              #virtualisation.bootLoaderDevice = "/dev/vda";
 
               #
-              boot = {
+              boot = { lib, ... }: {
+                loader.systemd-boot.enable = true;
+                loader.efi.canTouchEfiVariables = true;
+                loader.grub.enable = false;
+                resumeDevice = lib.mkForce null;
+                initrd.postDeviceCommands = ''
+                  echo "Waiting for virtio disk..."
+                  udevadm settle
+                '';
                 # early loading
                 initrd.kernelModules = [
                   "acpi_cpufreq"
@@ -621,7 +682,10 @@
               };
 
               services.qemuGuest.enable = true;
+
               services.swapspace.enable = true;
+
+              # hardware-configuraion.nix disabled froom shared modules
 
               # ssh using empty password as root
               services.xserver.enable = true;
@@ -631,6 +695,7 @@
               environment.systemPackages = with pkgs; [
                 mesa
                 zsh
+                agenix.packages.${system}.default
                 util-linux
                 ncurses
                 wlroots
@@ -725,9 +790,9 @@
                 # perms for remote login via ssh server for other users only with accepted auth keys
                 settings = {
                   PasswordAuthentication = false;
-                  KbdInteractiveAuthentication = false;
-                  PermitRootLogin =
-                    "no"; # Optional: disable root login for security
+                  #KbdInteractiveAuthentication = false;
+                  # PermitRootLogin =
+                  #   "no"; # Optional: disable root login for security
                 };
               };
               # virtio drivers
@@ -736,10 +801,19 @@
               # for serial port
               users.defaultUserShell = pkgs.bash;
               # comment out after chpasswd
+              users.users.root.openssh.authorizedKeys.keys = [
+                ''
+                  ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEQXovfUEA6aMmLcV6pMpcPxcBO4lRtcp95lw3v3aAWj root@nixos
+                ''
+              ];
               # users.users.root = {
               #   initialHashedPassword =
-              #     "$6$fdl2C2xat7uWE0jd$lzGzW1r3dIxE24ewpvMou9hiQ6z23S2eqZ0CnjDjupzTkRS33GtTtYDt1EPHg6j31WZqDSQVDeKloGn1H8zYs.";
+              #     "$6$wPzTBPFq7Z0vOKJZ$IBwYESQq52NQu.42eauTeNGSiIhTSgOz3biMWAcf/OMeG8RoNRGjBDt4uADQRrPdGu43w59383HXKP.4iQgNk0";
               # };
+              # users.users.root.initialPassword = "test";
+              # users.users.root.openssh.authorizedKeys.keys = [
+              #   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEQXovfUEA6aMmLcV6pMpcPxcBO4lRtcp95lw3v3aAWj root@nixos"
+              # ];
               #security.polkit.enable = false;
               systemd.tmpfiles.rules = [
                 "c /dev/dri/card0 0660 root video"
@@ -749,13 +823,12 @@
               # aythkeys for remote logins, on a server etc.
               # lets fix the local login passwd
               # for modding from vm and running the home-manager
+              # Mount by explicit labels we just defined
+
               users.groups.users.gid = 100;
               users.users.xameer = {
                 uid = 1000;
                 isNormalUser = true;
-                #initialPassword = "yourpassword";
-                hashedPassword =
-                  "$6$.Ufok67CkaSKEvEi$DNnxLpXku9ru6Z4O.VWAUExfjvby8mlNNqUre8cpkiR8sWLaIHHNeatsuOkKpq1S8Mhhogi2QKZ39yuLukNWa0";
                 home = "/home/xameer";
                 # persistence of systems' hm service
                 linger = true;
@@ -763,24 +836,17 @@
                 #shell = pkgs.bash;
                 extraGroups = [ "wheel" "dialout" "tty" "video" "seatd" ];
                 openssh.authorizedKeys.keys =
-
                   let
                     authorizedKeys = pkgs.fetchurl {
                       url = "https://github.com/0xameer.keys";
                       sha256 = "nNDrcH7DOiJOgIE4dfjMkkL13JvOhqctDC95iMJcGRc=";
                     };
                   in
-                  pkgs.lib.splitString "\n"
-                    (builtins.readFile authorizedKeys);
-
+                  pkgs.lib.splitString "\n" (builtins.readFile authorizedKeys);
               };
               home-manager.users.xameer = {
                 home.username = "xameer";
                 home.homeDirectory = "/home/xameer";
-                # imports = [
-
-                # ];
-
                 #manual.manpages.enable = false;
                 programs.home-manager.enable = true;
               };
@@ -788,8 +854,10 @@
             };
           }] ++ [
             # test-modules
-            #./sys/networking.nix
+            ./sys/hardware-vm.nix
+            ./sys/partition-vm.nix
             ./sys/display.nix
+            ./sys/networking.nix
           ];
         };
         # HOST
@@ -813,6 +881,12 @@
           # tests that involve interacting with the NixOS system itself
           # use cabal2nix
           #test = pkgs.testers.runNixOSTest ./vm.nix;
+          # container = pkgs.dockerTools.buildLayeredImage {
+          #   name = "cowsay-hello-world";
+          #   tag = "latest";
+          #   contents = [ pkgs.cowsay ];
+          #   config.Cmd = [ "cowsay" "hello" "world" ];
+          # };
 
           amuse = nix2containerPkgs.nix2container.buildImage {
             name = "amuse";
@@ -907,21 +981,21 @@
             ];
           };
 
-          scShell = devenv.lib.mkshell {
-            inherit inputs pkgs;
-            #venvDir = "./.venv";
-            modules = [{
-              languages.scala = {
-                enable = true;
-                mill.enable = true;
-                sbt.enable = true;
-              };
-              enterShell = ''
-                export SCALA_HOME=${pkgs.scala}/lib/scala-3.3.3
-                export PATH=$SCALA_HOME/bin:$PATH
-              '';
-            }];
-          };
+          # scShell = devenv.lib.mkshell {
+          #   inherit inputs pkgs;
+          #   #venvDir = "./.venv";
+          #   modules = [{
+          #     languages.scala = {
+          #       enable = true;
+          #       mill.enable = true;
+          #       sbt.enable = true;
+          #     };
+          #     enterShell = ''
+          #       export SCALA_HOME=${pkgs.scala}/lib/scala-3.3.3
+          #       export PATH=$SCALA_HOME/bin:$PATH
+          #     '';
+          #   }];
+          # };
           goShell = devenv.lib.mkShell {
             inherit inputs pkgs;
             modules = [{
@@ -1401,6 +1475,8 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    agenix.url = "github:ryantm/agenix";
+
     nixos-hardware = {
       url = "github:Nixos/nixos-hardware/master";
       #inputs.nixpkgs.follows = "nixos";

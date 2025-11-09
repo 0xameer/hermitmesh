@@ -198,14 +198,14 @@
       xdg-desktop-portal-gtk
     ];
     sessionVariables = {
+      tailscaleAuth =
+        "$(${pkgs.coreutils}/bin/cat ${config.age.secrets.tailscale-key.path})";
       # Core session type handled by GDM but harmless to keep
       XDG_SESSION_TYPE = "wayland";
-
       # Toolkit backends
       GDK_BACKEND = "wayland,x11";
       QT_QPA_PLATFORM = "wayland;xcb";
       MOZ_ENABLE_WAYLAND = "1";
-
       # Hardware acceleration \u2014 NVIDIA only
       LIBVA_DRIVER_NAME = "vdpau"; # VA-API \u2192 VDPAU bridge
       VDPAU_DRIVER = "nvidia"; # VDPAU backend for NVIDIA

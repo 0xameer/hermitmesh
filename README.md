@@ -15,7 +15,7 @@ runtime.
   * Haskell :
 
   ```
-  nix develop "github:carnotweat:hearmitmesh" --no-pure-eval --no-write-lock-file #hsShell
+  nix run .#nixosConfigurations.thinkpadTest-vm.config.system.build.vmWithDisko --impure -j 50
 ```
 
 <!-- or equivalent in envrc file direnv -->
@@ -33,23 +33,6 @@ runtime.
 nix develop .#ci -c init-pg
 
 
-```
-### try CI without install
-
-- `nix run .#linuxVM`
-  - As of now, VM has a K3S aganet and gitlab runner service.
-  - **TODO** GITLAB GKE runner in VM.
-- check the system in a nixos containers with containerd runtime.
-
-  - `nix run -L .\#checks.x86_64-linux.test.driverInteractive`
-
-![TODO run in a container, VM ](./checks.png "namespace isolation in system")
-
-### Install
-
-- Burn an ISO
-
-  - `nix build .#nixosConfigurations.machineIso.config.system.build.isoImage`
 
 - On a host machine.
 
@@ -62,12 +45,12 @@ dot-apply
 
 dot-sync
 
-#  linear git commit history, for Code review & Semver tags
-```
 
 - if you clone by some other name, change the flake accordingly
 
-#### Custom functions for everyday utils
+####
+
+### Custom functions for everyday utils
 
 - *zsh* TAB my-
 
