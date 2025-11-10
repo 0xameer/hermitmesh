@@ -198,8 +198,7 @@
       xdg-desktop-portal-gtk
     ];
     sessionVariables = {
-      tailscaleAuth =
-        "$(${pkgs.coreutils}/bin/cat ${config.age.secrets.tailscale-key.path})";
+
       # Core session type handled by GDM but harmless to keep
       XDG_SESSION_TYPE = "wayland";
       # Toolkit backends

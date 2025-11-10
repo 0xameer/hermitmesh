@@ -51,13 +51,21 @@
       };
       # Nix function which takes a userHome optional argument, which has a default,
       #and files, which is an object where we link our file references in secrets.nix
-      #to actual encrypted files created by the agenix -e command.
+      #to actual encrypted files created by the agenix -e command
+      # encryprt/decrypt with
+      # age pubkey
+      # age --armor -r <pubkey in secrets dirs txt file> -o filename.age /tmp/filename.txt
+      # age private key
+      # age --decrypt -i ~/.config/sops/age/keys.txt filename.age
+      # only for systemd services.
       agenixSecrets = { userHome ? "/home/xameer", files, }: {
         age = {
           identityPaths = [
             "/etc/ssh/ssh_host_ed25519_key"
             "/etc/ssh/ssh_host_rsa_key"
-            "${userHome}/.ssh/id_rsa"
+            "${userHome}/.config/sops/age/keys.txt"
+            "${userHome}/.ssh/age_id_rsa"
+            "${userHome}/.ssh/age-id_ed25519"
           ];
 
           secrets = files;
@@ -96,17 +104,24 @@
         #lix-module.overlays.lixFromNixpkgs
         ./configuration.nix
         (import ./overlays)
+        #only for systemd services
         (agenixSecrets {
           files = {
             # do this for k3s for starters
+            "minio-secret-key".file = ./secrets/minio-secret-key.age;
+            "minio-access-key".file = ./secrets/minio-access-key.age;
+            "cloudfare-account-id".file = ./secrets/cloudfare-account-id.age;
             "tailscale-key".file = ./secrets/tailscale-key.age;
+            "atticd-environment".file = ./secrets/atticd-environment.age;
             "thinkpadTest-vm".file = ./secrets/thinkpadTest-vm-64.age;
-            "authentication-token".file =
-              ./secrets/gitlab-runner/authentication-token.age;
-            "shell-token".file = ./secrets/gitlab-runner/shell-token.age;
-            "kubernetes-token".file =
-              ./secrets/gitlab-runner/kubernetes-token.age;
-            # todo docker token
+            # fragile gitlab runner options
+            # idiotic references one toekn was good for all executors
+            "gitlab-runner-authentication-token".file =
+              ./secrets/gitlab-runner-authentication-token.age;
+            "gitlab-runner-shell-token".file =
+              ./secrets/gitlab-runner-shell-token.age;
+            "gitlab-runner-docker-token".file =
+              ./secrets/gitlab-runner-docker-token.age;
           };
         })
 
@@ -218,7 +233,7 @@
         users.users.test.extraGroups = [ "wheel" ];
         security.sudo.wheelNeedsPassword = false;
       };
-      #kubectl api-resources , kind data objects from yml files
+      #prometheus, grafana, k3s
       nixosModules.vm = { inputs, unstable, config, ... }:
         let
 
@@ -250,7 +265,8 @@
           services.gitlab-runner2.registrationConfigFile =
             /etc/gitlab-runner/config.toml;
           systemd.services.gitlab-runner.path = [ "/run/wrappers" ];
-          sops.secrets.k3s_token = { sopsFile = ./secrets.yaml; };
+          age.secrets."gitlab-runner-k3s-token".file =
+            ./secrets/gitlab-runner-shell-token.age;
 
           services.k3s = {
             enable = true;
@@ -307,7 +323,7 @@
               ];
             };
             #age.secrets.tailscale-key.file = ../secrets/tailscale-key.age;
-            tokenFile = config.sops.secrets.k3s_token.path;
+            tokenFile = config.age.secrets."gitlab-runner-k3s-token".path;
             serverAddr = "https://srv-cloud-0:6443";
             gracefulNodeShutdown = {
               enable = true;
@@ -417,31 +433,8 @@
         # nix build .#nixosConfigurations.machineIso.config.system.build.isoImage
         # toplevel=$(nixos-rebuild build --no-flake)
         # nixos-anywhere --store-paths "$diskoScript" "$toplevel" root@target-host
+        # iso builds wit nixos-generate
 
-        machineIso = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
-          modules = [
-            ./configuration.nix
-            # optional get system hm module here.
-            (nixpkgs
-              + "/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix")
-            (nixpkgs + "/nixos/modules/installer/cd-dvd/channel.nix")
-            ({ pkgs, lib, ... }: {
-              # Enable SSH in the boot process.
-              systemd.services.sshd.wantedBy =
-                pkgs.lib.mkForce [ "multi-user.target" ];
-              users.users.root.openssh.authorizedKeys.keys = [
-                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAKshqnmWvq+0PuQ//zV+AhYNUwu04OBfdacbAloe9GG xameer@disroot.org"
-              ];
-              isoImage.squashfsCompression = "gzip -Xcompression-level 1";
-              networking = {
-                usePredictableInterfaceNames = false;
-                useDHCP = lib.mkDefault true;
-                nameservers = [ "8.8.8.8" ];
-              };
-            })
-          ];
-        };
         # Phone
         droid = nix-on-droid.lib.nixOnDroidConfiguration {
           modules = [ sharedModules ] ++ [
@@ -865,7 +858,7 @@
           system = "x86_64-linux";
           specialArgs = {
             inherit inputs system nixgl unstable rycee-nurpkgs nix2container
-              lix-module;
+              sops-nix agenix lix-module;
           };
           modules = sharedModules;
         };
@@ -879,14 +872,6 @@
 
           linuxVM = self.nixosConfigurations.linuxVM.config.system.build.vm;
           # tests that involve interacting with the NixOS system itself
-          # use cabal2nix
-          #test = pkgs.testers.runNixOSTest ./vm.nix;
-          # container = pkgs.dockerTools.buildLayeredImage {
-          #   name = "cowsay-hello-world";
-          #   tag = "latest";
-          #   contents = [ pkgs.cowsay ];
-          #   config.Cmd = [ "cowsay" "hello" "world" ];
-          # };
 
           amuse = nix2containerPkgs.nix2container.buildImage {
             name = "amuse";

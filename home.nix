@@ -180,7 +180,7 @@ in
   # Packages that should be installed to the user profile. and installing them in modules doesn't make them accessible to the programs. FIX paths
   home.packages = with pkgs; [
     gitflow
-
+    cdrkit
     comma
     xorg.xinit
     unstable.qemu

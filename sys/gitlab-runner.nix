@@ -1,47 +1,44 @@
-{ config, pkgs, lib, ... }: {
+{ config, pkgs, lib, sops, agenix, ... }:
+
+{
+  # i use age and not agenix
   virtualisation.docker.enable = true;
-  age.secrets.authenticationTokenConfigFile =
-    ./secrets/gitlab-runner/authentication-token.age;
-  age.secrets.gitlabRunnerShellToken.file =
-    ./secrets/gitlab-runner/shell-token.age;
-  age.secrets.gitlabRunnerKubernetesToken.file =
-    ./secrets/gitlab-runner/kubernetes-token.age;
-  # not running yet
-  # age.secrets.gitlabRunnerDockerToken.file =
-  #   ./secrets/gitlab-runner-docker-token.age;
 
   services.gitlab-runner = {
     enable = true;
+    extraPackages = with pkgs; [ git bash zsh ];
     concurrent = 12;
     services =
       let
         common-shell = {
           executor = "shell";
-          environmentVariables = { SHELL = "${pkgs.zsh}/bin/zsh"; };
+          environmentVariables = { SHELL = "${pkgs.bash}/bin/bash"; };
         };
-        # common-docker = {
-        #   executor = "docker";
-        #   dockerImage = "nixpkgs/nix-flakes:nixos-24.05-x86_64-linux;
-        #   registrationFlags = [ "--docker-network-mode host" ];
-        #   environmentVariables = {
-        #     https_proxy = "http://localhost:23080";
-        #     http_proxy = "http://localhost:23080";
-        #   };
-        # };
+        common-docker = {
+          executor = "docker";
+          dockerImage = "nixpkgs/nix-flakes:nixos-24.05-x86_64-linux";
+          registrationFlags = [ "--docker-network-mode host" ];
+          environmentVariables = {
+            https_proxy = "http://localhost:23080";
+            http_proxy = "http://localhost:23080";
+          };
+        };
+
       in
       {
         # runner for building in docker via host's nix-daemon
         # nix store will be readable in runner, might be insecure
         gitlab-pm-shell = common-shell // {
           authenticationTokenConfigFile =
-            config.age.secrets.gitlabRunnerShellToken.path;
+            #gitlab-runner-shell-token
+            config.age.secrets."gitlab-runner-shell-token".path;
         };
 
         #not registered yet
-        # gitlab-pm-docker = common-docker // {
-        #   authenticationTokenConfigFile =
-        #     config.age.secrets.gitlabRunnerDockerToken.path;
-        # };
+        gitlab-pm-docker = common-docker // {
+          authenticationTokenConfigFile =
+            config.age.secrets."gitlab-runner-docker-token".path;
+        };
         nix = with lib; {
           # File should contain at least these two variables:
           # `CI_SERVER_URL`
@@ -63,7 +60,7 @@
           ];
 
           dockerDisableCache = true;
-          dockerPrivileged = false;
+          dockerPrivileged = true;
           preBuildScript = pkgs.writeScript "setup-container" ''
             unset SSL_CERT_FILE; unset GIT_SSL_CAINFO; unset NIX_SSL_CERT_FILE;
           '';
@@ -101,18 +98,17 @@
 
           tagList = [ "nix" ];
           authenticationTokenConfigFile =
-            config.age.secrets.authenticationTokenConfigFile.path;
+            config.age.secrets."gitlab-runner-authentication-token".path;
         };
       };
   };
 
-  systemd.services.gitlab-runner.serviceConfig.Shell = "${pkgs.zsh}/bin/zsh";
+  systemd.services.gitlab-runner.serviceConfig.Shell = "${pkgs.bash}/bin/bash";
   systemd.services.gitlab-runner.serviceConfig.DynamicUser = lib.mkForce false;
   systemd.services.gitlab-runner.serviceConfig.User = "gitlab-runner";
   systemd.services.gitlab-runner.serviceConfig.Group = "gitlab-runner";
-  systemd.services.gitlab-runner.serviceConfig.ExecStart = lib.mkForce ''
-    ${pkgs.gitlab-runner}/bin/gitlab-runner run --config ''${HOME}/.gitlab-runner/config.toml --listen-address "127.0.0.1:9252" --working-directory ''${HOME}'';
-
+  systemd.services.gitlab-runner.path = [ "/run/wrappers" ];
+  # it runs
   users.users.gitlab-runner = {
     uid = config.ids.uids.gitlab-runner;
     #isNormalUser = true;
@@ -122,6 +118,7 @@
     extraGroups = [ "docker" ];
     createHome = true;
   };
+  environment.systemPackages = config.services.gitlab-runner.extraPackages;
   users.groups.gitlab-runner.gid = config.ids.gids.gitlab-runner;
   services.cron = {
     enable = true;
